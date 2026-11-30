@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   ALL_THEME_NAMES,
   LIGHT_THEMES,
@@ -55,6 +55,21 @@ describe('themeUtils', () => {
   });
 
   describe('getRandomThemeName', () => {
+    it('keeps Rosea in the theme list and out of every daytime and nighttime random slot', () => {
+      expect(ALL_THEME_NAMES).toContain('rosea');
+      const random = vi.spyOn(Math, 'random');
+      try {
+        for (const date of [new Date(2026, 10, 20, 12), new Date(2026, 10, 20, 22)]) {
+          for (let slot = 0; slot < 100; slot++) {
+            random.mockReturnValue(slot / 100);
+            expect(getRandomThemeName(undefined, date)).not.toBe('rosea');
+          }
+        }
+      } finally {
+        random.mockRestore();
+      }
+    });
+
     it('never selects light themes after 17:00', () => {
       const eveningTime = new Date('2026-11-20T17:30:00');
       for (let i = 0; i < 100; i++) {

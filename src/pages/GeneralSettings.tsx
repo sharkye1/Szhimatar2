@@ -14,6 +14,7 @@ import { NetworkProxySettings } from '../components/NetworkProxySettings';
 import { RecentVideoSettings } from '../components/RecentVideoSettings';
 import useRenderQueue from '../hooks/useRenderQueue';
 import { isMacOS } from '../utils/platform';
+import { ROSEA_THEME_NAME } from '../utils/themeUtils';
 import '../styles/SettingsWindow.css';
 
 interface GeneralSettingsProps {
@@ -22,7 +23,7 @@ interface GeneralSettingsProps {
 
 const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
   const { t, isEmp } = useLanguage();
-  const { theme, setRandomTheme } = useTheme();
+  const { theme, setTheme, setRandomTheme } = useTheme();
   const { settings, updateSettings, flushSettings } = useSettings();
   const { gpuAvailable, renderMode, setRenderMode, setGpuAvailability } = useRenderQueue();
   const isMac = isMacOS();
@@ -185,10 +186,11 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
           }}
         >
           <div className="setting-group" style={{ flex: '1 1 200px', minWidth: '200px' }}>
-            <label>{t('settings.theme')}</label>
+            <label htmlFor="app-theme">{t('settings.theme')}</label>
             <select
+              id="app-theme"
               value={settings.theme}
-              onChange={(e) => updateSettings({ theme: e.target.value }, true)}
+              onChange={(e) => setTheme(e.target.value)}
               style={{ marginBottom: '8px' }}
             >
               <option value="light">{t('settings.themeNames.light')}</option>
@@ -210,6 +212,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
               <option value="everforest">{t('settings.themeNames.everforest')}</option>
               <option value="tokyo-night">{t('settings.themeNames.tokyoNight')}</option>
               <option value="warm-amber">{t('settings.themeNames.warmAmber')}</option>
+              <option value={ROSEA_THEME_NAME}>Rosea</option>
             </select>
             <div
               style={{

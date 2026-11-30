@@ -6,10 +6,11 @@ import { useFileDragOut } from '../hooks/useFileDragOut';
 import { formatDownloadTimestamp, isNetworkErrorText } from '../utils/downloadHelpers';
 import { TechnicalDetailsViewer } from './TechnicalDetailsViewer';
 import { parseTechnicalDetails } from '../utils/technicalDetails';
+import type { Theme } from '../contexts/ThemeContext';
 
 export interface DownloadJobItemProps {
   item: DownloadQueueItem;
-  theme: any;
+  theme: Theme;
   t: (key: string) => string;
   onShowInExplorer: (filePath: string) => void;
   onRemoveJob: (jobId: string) => void;
@@ -26,12 +27,14 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
   onStopJob,
   onRetryJob,
 }) => {
+  const activeColor = theme.colors.active ?? theme.colors.primary;
+
   const getStatusDisplay = () => {
     switch (item.status) {
       case 'downloading':
         return {
           text: t('download.status.downloading'),
-          color: theme.colors.primary,
+          color: activeColor,
           icon: <RefreshCw size={13} strokeWidth={2} className="download-spin" />,
         };
       case 'completed':
@@ -56,7 +59,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
       default:
         return {
           text: t('download.status.pending'),
-          color: theme.colors.textSecondary,
+          color: theme.colors.pending ?? theme.colors.textSecondary,
           icon: <Clock size={13} strokeWidth={2} />,
         };
     }
@@ -174,7 +177,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
           )}
 
           {/* Format badge (e.g. MP4, MP3) */}
-          <span
+          <span className="queue-detail-badge"
             style={{
               background: item.status === 'completed' ? theme.colors.success : theme.colors.primary,
               color: '#fff',
@@ -446,9 +449,10 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
           <div className="progress-bar" style={{ background: theme.colors.border, height: '8px', borderRadius: '4px' }}>
             <div
               className="progress-fill"
+              data-progress-tone="active"
               style={{
                 width: `${item.progress}%`,
-                background: theme.colors.primary,
+                background: activeColor,
                 height: '100%',
                 borderRadius: '4px',
                 transition: 'width 0.3s ease',

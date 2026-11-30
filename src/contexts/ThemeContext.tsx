@@ -1,7 +1,7 @@
-import React, { createContext, useContext, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, ReactNode } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/tauri';
 import { useSettings } from './SettingsContext';
-import { isLightTheme, getRandomThemeName } from '../utils/themeUtils';
+import { isLightTheme, getRandomThemeName, ROSEA_THEME_NAME } from '../utils/themeUtils';
 export { isLightTheme, getRandomThemeName };
 import lightTheme from '../themes/light.json';
 import darkRedTheme from '../themes/dark-red.json';
@@ -22,6 +22,7 @@ import catppuccinMochaTheme from '../themes/catppuccin-mocha.json';
 import everforestTheme from '../themes/everforest.json';
 import tokyoNightTheme from '../themes/tokyo-night.json';
 import warmAmberTheme from '../themes/warm-amber.json';
+import roseaTheme from '../themes/rosea.json';
 
 export interface Theme {
   name: string;
@@ -37,6 +38,8 @@ export interface Theme {
     warning: string;
     error: string;
     hover: string;
+    active?: string;
+    pending?: string;
   };
 }
 
@@ -80,6 +83,7 @@ const themes: Record<string, Theme> = {
   'everforest': everforestTheme,
   'tokyo-night': tokyoNightTheme,
   'warm-amber': warmAmberTheme,
+  [ROSEA_THEME_NAME]: roseaTheme,
 };
 
 // Convert hex color to RGB values
@@ -112,6 +116,7 @@ const themeBackgrounds: Record<string, string> = {
   'everforest': 'linear-gradient(-45deg, #1a2124, #232a2e, #2d383b, #222e2b, #192022)',
   'tokyo-night': 'linear-gradient(-45deg, #13141f, #1a1b26, #22273e, #1c1d30, #11121c)',
   'warm-amber': 'linear-gradient(-45deg, #1a1715, #24201e, #2e2824, #28211d, #171412)',
+  [ROSEA_THEME_NAME]: 'linear-gradient(180deg, #3a0d20 0%, #240814 54%, #1a060f 100%)',
 };
 
 const canLoadImage = (url: string): Promise<boolean> => {
@@ -158,17 +163,41 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const glassOpacity = settings.glassOpacity;
   const glassBlur = settings.glassBlur;
 
+  const effectiveTheme = useMemo(() => {
+    if (!modifiedTheme) return baseTheme;
+
+    const { primary, active, pending } = baseTheme.colors;
+    return {
+      ...baseTheme,
+      colors: {
+        ...baseTheme.colors,
+        success: primary,
+        warning: primary,
+        error: primary,
+        ...(active && { active: primary }),
+        ...(pending && { pending: primary }),
+      },
+    };
+  }, [baseTheme, modifiedTheme]);
+
   useEffect(() => {
     let cancelled = false;
 
     // Apply theme colors to CSS variables
     const root = document.documentElement;
-    Object.entries(baseTheme.colors).forEach(([key, value]) => {
-      let cssValue = value;
-      if (modifiedTheme && (key === 'success' || key === 'warning' || key === 'error')) {
-        cssValue = baseTheme.colors.primary;
-      }
-      root.style.setProperty(`--color-${key}`, cssValue);
+    if (themeName === ROSEA_THEME_NAME) {
+      root.dataset.rosea = modifiedTheme ? 'monochrome' : 'color';
+    } else {
+      delete root.dataset.rosea;
+    }
+    const colors = effectiveTheme.colors;
+    const palette = {
+      ...colors,
+      active: colors.active ?? colors.primary,
+      pending: colors.pending ?? colors.textSecondary,
+    };
+    Object.entries(palette).forEach(([key, value]) => {
+      root.style.setProperty(`--color-${key}`, value);
     });
 
     // Set RGB variables for glassmorphism
@@ -217,7 +246,8 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
       if (!bgElement) return;
 
       const fileUrl = await resolveBackgroundImageUrl(backgroundImagePath);
-      if (!fileUrl || cancelled) {
+      if (cancelled) return;
+      if (!fileUrl) {
         console.warn('[ThemeContext] Background image failed to load:', backgroundImagePath);
         applyThemeGradient();
         return;
@@ -244,11 +274,14 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     return () => {
       cancelled = true;
     };
-  }, [baseTheme, themeName, modifiedTheme, useImageBackground, backgroundImagePath, glassOpacity, glassBlur, settings.ecoMode]);
+  }, [baseTheme, effectiveTheme, themeName, modifiedTheme, useImageBackground, backgroundImagePath, glassOpacity, glassBlur, settings.ecoMode]);
 
   const setTheme = (name: string) => {
     if (themes[name]) {
-      updateSettings({ theme: name }, true);
+      const manualSelection = name === ROSEA_THEME_NAME
+        ? { theme: name, randomTheme: false }
+        : { theme: name };
+      updateSettings(manualSelection, true);
     }
   };
 
@@ -280,18 +313,6 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const setGlassBlur = (value: number) => {
     updateSettings({ glassBlur: value });
   };
-
-  const effectiveTheme = modifiedTheme
-    ? {
-        ...baseTheme,
-        colors: {
-          ...baseTheme.colors,
-          success: baseTheme.colors.primary,
-          warning: baseTheme.colors.primary,
-          error: baseTheme.colors.primary,
-        },
-      }
-    : baseTheme;
 
   return (
     <ThemeContext.Provider

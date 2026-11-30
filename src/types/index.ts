@@ -150,18 +150,28 @@ export const DEFAULT_AUDIO_SETTINGS: AudioSettings = {
   ],
 };
 
+export const WATERMARK_POSITIONS = [
+  'topLeft', 'topCenter', 'topRight',
+  'centerLeft', 'center', 'centerRight',
+  'bottomLeft', 'bottomCenter', 'bottomRight',
+] as const;
+
 export interface WatermarkSettings {
   enabled: boolean;
   imagePath: string;
-  position: 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | 'center';
+  position: typeof WATERMARK_POSITIONS[number];
   opacity: number;
+  size?: number;
+  margin?: number;
 }
 
-export const DEFAULT_WATERMARK_SETTINGS: WatermarkSettings = {
+export const DEFAULT_WATERMARK_SETTINGS: Required<WatermarkSettings> = {
   enabled: false,
   imagePath: '',
   position: 'bottomRight',
   opacity: 100,
+  size: 20,
+  margin: 3,
 };
 
 export interface QueueItem {

@@ -1,4 +1,6 @@
-export const ALL_THEME_NAMES = [
+export const ROSEA_THEME_NAME = 'rosea';
+
+const RANDOM_THEME_NAMES = [
   'light',
   'dark-red',
   'blue-ocean',
@@ -19,6 +21,8 @@ export const ALL_THEME_NAMES = [
   'tokyo-night',
   'warm-amber',
 ] as const;
+
+export const ALL_THEME_NAMES = [...RANDOM_THEME_NAMES, ROSEA_THEME_NAME] as const;
 
 export type ThemeName = (typeof ALL_THEME_NAMES)[number];
 
@@ -49,14 +53,15 @@ export const isDarkThemeOnlyTime = (date: Date = new Date()): boolean => {
 /**
  * Picks a random theme name:
  * - If time is after 17:00 (or before 07:00), only dark themes are eligible.
- * - During daytime (07:00 - 16:59), all themes are eligible.
+ * - During daytime (07:00 - 16:59), both light and dark themes are eligible.
+ * - Rosea is available by manual selection only.
  * - Tries to select a theme different from currentTheme if alternatives exist.
  */
 export const getRandomThemeName = (currentTheme?: string, date: Date = new Date()): string => {
   const darkOnly = isDarkThemeOnlyTime(date);
   const eligibleThemes = darkOnly
-    ? ALL_THEME_NAMES.filter((name) => !isLightTheme(name))
-    : [...ALL_THEME_NAMES];
+    ? RANDOM_THEME_NAMES.filter((name) => !isLightTheme(name))
+    : RANDOM_THEME_NAMES;
 
   const choices = eligibleThemes.filter((name) => name !== currentTheme);
   const pool = choices.length > 0 ? choices : eligibleThemes;

@@ -1,0 +1,18 @@
+{
+    "name": "rosea",
+    "colors": {
+        "background": "#1a060f",
+        "surface": "#2b0d1b",
+        "primary": "#ff66aa",
+        "secondary": "#642442",
+        "text": "#fff3f8",
+        "textSecondary": "#d8abc0",
+        "border": "#642442",
+        "success": "#9eb4ab",
+        "warning": "#f7be85",
+        "error": "#ff8b93",
+        "active": "#00f2fe",
+        "pending": "#f7be85",
+        "hover": "#361123"
+    }
+}

@@ -5,6 +5,7 @@ import { invoke } from '@tauri-apps/api/tauri';
 import { RenderJob } from '../services/RenderService';
 import { useJobProgress } from '../hooks/useRenderQueue';
 import { useFileDragOut } from '../hooks/useFileDragOut';
+import type { Theme } from '../contexts/ThemeContext';
 
 export interface TrimFramePreviewState {
   jobId: string;
@@ -17,7 +18,7 @@ export interface TrimFramePreviewState {
 
 export interface RenderJobItemProps {
   job: RenderJob;
-  theme: any;
+  theme: Theme;
   t: (key: string) => string;
   onAddToQueue: (inputPath: string, outputPath: string, trimStartSec?: number, trimEndSec?: number) => void;
   onShowInExplorer: (outputPath: string) => void;
@@ -178,7 +179,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
 
           {/* CPU/GPU slot badge */}
           {job.assignedSlot && job.status !== 'pending' && (
-            <span
+            <span className="queue-detail-badge"
               style={{
                 background: job.assignedSlot === 'gpu' ? theme.colors.success : theme.colors.primary,
                 color: '#fff',
@@ -481,9 +482,10 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
           <div className="progress-bar" style={{ background: theme.colors.border, height: '8px', borderRadius: '4px' }}>
             <div
               className="progress-fill"
+              data-progress-tone={job.status === 'paused' ? 'paused' : 'active'}
               style={{
                 width: `${progress}%`,
-                background: job.status === 'paused' ? theme.colors.warning : theme.colors.primary,
+                background: job.status === 'paused' ? theme.colors.warning : (theme.colors.active ?? theme.colors.primary),
                 height: '100%',
                 borderRadius: '4px',
                 transition: 'width 0.3s ease',
