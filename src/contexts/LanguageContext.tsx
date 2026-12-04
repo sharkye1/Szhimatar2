@@ -9,7 +9,13 @@ import vzTranslations from '../lang/vz.json';
 import empTranslations from '../lang/emp.json';
 
 type Translations = typeof ruTranslations;
-type TranslationBundle = Omit<Translations, 'recentVideos'> & Partial<Pick<Translations, 'recentVideos'>>;
+type TranslationBundle = Omit<Translations, 'recentVideos' | 'watermark'>
+  & Partial<Pick<Translations, 'recentVideos'>>
+  & {
+    watermark: Partial<Omit<Translations['watermark'], 'positions'>> & {
+      positions: Partial<Translations['watermark']['positions']>;
+    };
+  };
 
 interface LanguageContextType {
   language: string;
@@ -39,6 +45,11 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
   const translations: Translations = {
     ...selected,
     recentVideos: selected.recentVideos ?? enTranslations.recentVideos,
+    watermark: {
+      ...enTranslations.watermark,
+      ...selected.watermark,
+      positions: { ...enTranslations.watermark.positions, ...selected.watermark.positions },
+    },
   };
 
   const setLanguage = (lang: string) => {

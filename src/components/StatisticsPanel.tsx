@@ -18,6 +18,7 @@ interface StatisticsPanelProps {
 
 const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ onClose }) => {
   const { theme } = useTheme();
+  const activeColor = theme.colors.active ?? theme.colors.primary;
   const { t, isEmp } = useLanguage();
   const {
     renders,
@@ -43,8 +44,8 @@ const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ onClose }) => {
   // Get status display
   const getStatusDisplay = (record: RenderStatRecord) => {
     const statusMap: Record<string, { text: string; color: string; icon: React.ReactNode }> = {
-      pending: { text: t('stats.pending'), color: theme.colors.textSecondary, icon: <Clock size={14} strokeWidth={2} /> },
-      rendering: { text: t('stats.rendering'), color: theme.colors.primary, icon: <RotateCw size={14} strokeWidth={2} /> },
+      pending: { text: t('stats.pending'), color: theme.colors.pending ?? theme.colors.textSecondary, icon: <Clock size={14} strokeWidth={2} /> },
+      rendering: { text: t('stats.rendering'), color: activeColor, icon: <RotateCw size={14} strokeWidth={2} /> },
       completed: { text: t('stats.completed'), color: theme.colors.success, icon: <Check size={14} strokeWidth={2} /> },
       error: { text: t('stats.error'), color: theme.colors.error, icon: <X size={14} strokeWidth={2} /> },
       cancelled: { text: t('stats.cancelled'), color: theme.colors.textSecondary, icon: <AlertCircle size={14} strokeWidth={2} /> },
@@ -215,9 +216,10 @@ const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ onClose }) => {
               >
                 <div 
                   className="progress-fill"
+                  data-progress-tone="active"
                   style={{ 
                     width: `${render.progress}%`, 
-                    background: theme.colors.primary 
+                    background: activeColor
                   }}
                 />
               </div>

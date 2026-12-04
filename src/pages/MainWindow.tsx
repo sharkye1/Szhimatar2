@@ -41,6 +41,7 @@ import type {
   MainScreenSettings,
   WatermarkSettings,
 } from '../types';
+import { DEFAULT_WATERMARK_SETTINGS } from '../types';
 import { TechnicalDetails } from '../types/technicalDetails';
 import { parseTechnicalDetails } from '../utils/technicalDetails';
 import TechnicalDetailsViewer from '../components/TechnicalDetailsViewer';
@@ -211,6 +212,8 @@ const MainWindow: React.FC<MainWindowProps> = ({
   
   const { t, isEmp } = useLanguage();
   const { theme } = useTheme();
+  const activeColor = theme.colors.active ?? theme.colors.primary;
+  const pendingColor = theme.colors.pending ?? theme.colors.textSecondary;
   
   // Use RenderService hook for queue management
   const {
@@ -886,12 +889,12 @@ const MainWindow: React.FC<MainWindowProps> = ({
               alignItems: 'center',
               gap: '8px',
               fontSize: isCompact ? '0.78rem' : '0.82rem',
-              color: theme.colors.primary,
+              color: activeColor,
               marginTop: '6px',
               padding: '6px 12px',
               borderRadius: '8px',
-              background: `${theme.colors.primary}12`,
-              border: `1px solid ${theme.colors.primary}28`,
+              background: `${activeColor}12`,
+              border: `1px solid ${activeColor}28`,
               width: '100%',
               maxWidth: isCompact ? '100%' : '560px',
               boxSizing: 'border-box',
@@ -916,12 +919,12 @@ const MainWindow: React.FC<MainWindowProps> = ({
               alignItems: 'center',
               gap: '8px',
               fontSize: isCompact ? '0.78rem' : '0.82rem',
-              color: theme.colors.primary,
+              color: activeColor,
               marginTop: '6px',
               padding: '6px 12px',
               borderRadius: '8px',
-              background: `${theme.colors.primary}12`,
-              border: `1px solid ${theme.colors.primary}28`,
+              background: `${activeColor}12`,
+              border: `1px solid ${activeColor}28`,
               width: '100%',
               maxWidth: isCompact ? '100%' : '560px',
               boxSizing: 'border-box',
@@ -1072,8 +1075,8 @@ const MainWindow: React.FC<MainWindowProps> = ({
   // Get status display text, color and icon
   const getStatusDisplay = useCallback((job: RenderJob) => {
     const statusConfig: Record<string, { text: string; color: string; icon: React.ReactNode }> = {
-      pending: { text: t('queue.status.pending'), color: theme.colors.textSecondary, icon: <Clock size={14} strokeWidth={2} /> },
-      processing: { text: t('queue.status.processing'), color: theme.colors.primary, icon: <RefreshCw size={14} strokeWidth={2} /> },
+      pending: { text: t('queue.status.pending'), color: pendingColor, icon: <Clock size={14} strokeWidth={2} /> },
+      processing: { text: t('queue.status.processing'), color: activeColor, icon: <RefreshCw size={14} strokeWidth={2} /> },
       completed: { text: t('queue.status.completed'), color: theme.colors.success, icon: <Check size={14} strokeWidth={2} /> },
       error: { text: t('queue.status.error'), color: theme.colors.error, icon: <X size={14} strokeWidth={2} /> },
       paused: { text: t('queue.status.paused'), color: theme.colors.warning, icon: <Pause size={14} strokeWidth={2} /> },
@@ -1081,15 +1084,13 @@ const MainWindow: React.FC<MainWindowProps> = ({
     };
     
     return statusConfig[job.status] || statusConfig.pending;
-  }, [theme, t]);
+  }, [theme, t, activeColor, pendingColor]);
 
   const handleApplyPreset = (preset: AppPreset) => {
     setVideoSettings(preset.video);
     setAudioSettings(preset.audio);
     setMainScreenSettings(preset.mainScreen);
-    if (preset.watermark) {
-      setWatermarkSettings(preset.watermark);
-    }
+    setWatermarkSettings(preset.watermark ?? DEFAULT_WATERMARK_SETTINGS);
     setSelectedPresetName(preset.name || '');
   };
 
@@ -1294,6 +1295,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
             </button>
             <button 
               className="header-nav-btn"
+              data-update-available={updateAvailable || undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 onNavigate('general');
@@ -1572,9 +1574,9 @@ const MainWindow: React.FC<MainWindowProps> = ({
                     </span>
                   )}
                   {errorJobs > 0 && <span style={{ color: theme.colors.error, display: 'flex', alignItems: 'center', gap: '4px' }}><X size={14} strokeWidth={2} /> {errorJobs}</span>}
-                  {pendingJobs > 0 && <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><Clock size={14} strokeWidth={2} /> {pendingJobs}</span>}
+                  {pendingJobs > 0 && <span style={{ color: pendingColor, display: 'flex', alignItems: 'center', gap: '4px' }}><Clock size={14} strokeWidth={2} /> {pendingJobs}</span>}
                   {downloadQueue.some(i => i.status === 'downloading') && (
-                    <span style={{ color: theme.colors.primary, display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <span style={{ color: activeColor, display: 'flex', alignItems: 'center', gap: '4px' }}>
                       <Download size={14} strokeWidth={2} /> {downloadQueue.filter(i => i.status === 'downloading').length}
                     </span>
                   )}
@@ -1753,7 +1755,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
             className="ctrl-btn"
             onClick={handleStart}
             disabled={isProcessing || jobs.length === 0 || pendingJobs === 0}
-            style={{ background: theme.colors.success, color: '#fff' }}
+            style={{ background: theme.colors.active ?? theme.colors.success, color: '#fff' }}
             whileHover={{ scale: 1.03 }}
             whileTap={{ scale: 0.97 }}
             transition={{ type: 'spring', stiffness: 380, damping: 22 }}

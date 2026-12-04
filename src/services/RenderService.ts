@@ -22,6 +22,7 @@ import {
   clampBitrate
 } from '../utils/audioValidation';
 import { validateVideoSettings } from '../utils/videoValidation';
+import { buildWatermarkGraph, normalizeWatermark, watermarkInputArgs } from '../utils/watermark';
 import type {
   VideoSettings,
   AudioSettings,
@@ -147,7 +148,7 @@ export async function resolveRenderVideoSettings(
 export class FFmpegCommandBuilder {
   private videoSettings: VideoSettings;
   private audioSettings: AudioSettings;
-  private watermarkSettings?: WatermarkSettings;
+  private watermarkSettings: Required<WatermarkSettings>;
   private preferGpu: boolean;
   private outputPath: string;
   private isMac: boolean;
@@ -162,7 +163,7 @@ export class FFmpegCommandBuilder {
   ) {
     this.videoSettings = videoSettings;
     this.audioSettings = audioSettings;
-    this.watermarkSettings = watermarkSettings;
+    this.watermarkSettings = normalizeWatermark(watermarkSettings);
     this.preferGpu = preferGpu;
     this.outputPath = outputPath;
     this.isMac = isMac;
@@ -180,6 +181,11 @@ export class FFmpegCommandBuilder {
     const args: string[] = [];
     const videoFilters: string[] = [];
     const audioFilters: string[] = [];
+    let pixelFormat: VideoSettings['pixelFormat'];
+    const watermark = this.watermarkSettings;
+    const applyWatermark = watermark.enabled && Boolean(watermark.imagePath) &&
+      watermark.opacity > 0 && this.videoSettings.codec !== 'copy';
+    if (applyWatermark) args.push(...watermarkInputArgs(watermark.imagePath));
 
     // ========== VIDEO SETTINGS ==========
     
@@ -347,17 +353,9 @@ export class FFmpegCommandBuilder {
       // Ensure pixel format compatibility
       const codec = this.videoSettings.codec.toLowerCase();
       if (codec === 'h264' || codec === 'h265' || codec === 'hevc' || codec === 'av1' || codec === 'vp9') {
-        const pixFmt = this.videoSettings.pixelFormat || 'yuv420p';
-        videoFilters.push(`format=${pixFmt}`);
+        pixelFormat = this.videoSettings.pixelFormat || 'yuv420p';
+        videoFilters.push(`format=${pixelFormat}`);
       }
-    }
-
-    // ========== WATERMARK ==========
-    
-    if (this.watermarkSettings?.enabled && 
-        this.watermarkSettings.imagePath &&
-        this.videoSettings.codec !== 'copy') {
-      console.log('[FFmpegCommandBuilder] Watermark enabled:', this.watermarkSettings.position);
     }
 
     // ========== AUDIO SETTINGS (with validation) ==========
@@ -493,7 +491,12 @@ export class FFmpegCommandBuilder {
 
     // ========== APPLY FILTERS ==========
     
-    if (videoFilters.length > 0 && this.videoSettings.codec !== 'copy') {
+    if (applyWatermark) {
+      // Keep 10-bit video out of overlay's automatic 8-bit RGB conversion.
+      const format = pixelFormat === 'yuv420p10le' ? 'yuv420p10' : pixelFormat ? 'yuv420' : 'auto';
+      // The unlabelled video output leaves FFmpeg's automatic audio and subtitle selection intact.
+      args.push('-filter_complex', buildWatermarkGraph(videoFilters, watermark, format));
+    } else if (videoFilters.length > 0 && this.videoSettings.codec !== 'copy') {
       const vfStr = videoFilters.join(',');
       console.log('[FFmpegCommandBuilder] Final -vf:', vfStr);
       args.push('-vf', vfStr);
@@ -573,7 +576,13 @@ export class FFmpegCommandBuilder {
       preFilters.push(`setpts=${pts.toFixed(4)}*PTS`);
     }
 
-    const preFilterStr = preFilters.length > 0 ? `${preFilters.join(',')},` : '';
+    const watermark = this.watermarkSettings;
+    const applyWatermark = watermark.enabled && Boolean(watermark.imagePath) && watermark.opacity > 0;
+    if (applyWatermark) args.push(...watermarkInputArgs(watermark.imagePath));
+
+    const preFilterStr = applyWatermark
+      ? `${buildWatermarkGraph(preFilters, watermark)},`
+      : `[0:v] ${preFilters.length > 0 ? `${preFilters.join(',')},` : ''}`;
 
     let paletteUseOpts = 'diff_mode=rectangle';
     if (dither === 'bayer') {
@@ -584,7 +593,7 @@ export class FFmpegCommandBuilder {
       paletteUseOpts += ':dither=none';
     }
 
-    const filterComplex = `[0:v] ${preFilterStr}split [a][b];[a] palettegen=stats_mode=diff [p];[b][p] paletteuse=${paletteUseOpts}`;
+    const filterComplex = `${preFilterStr}split [a][b];[a] palettegen=stats_mode=diff [p];[b][p] paletteuse=${paletteUseOpts}`;
 
     args.push('-filter_complex', filterComplex);
     args.push('-loop', loop);
@@ -827,6 +836,10 @@ export class FFmpegCommandBuilder {
    * Validate settings compatibility and parameter ranges
    */
   validate(): { valid: boolean; errors: string[]; warnings: string[] } {
+    if (this.watermarkSettings.enabled && !this.watermarkSettings.imagePath) {
+      return { valid: false, errors: ['Select an image for the watermark'], warnings: [] };
+    }
+
     if (this.videoSettings.targetFormat === 'gif' || (this.outputPath && this.outputPath.toLowerCase().endsWith('.gif'))) {
       return { valid: true, errors: [], warnings: [] };
     }
@@ -849,7 +862,7 @@ export class FFmpegCommandBuilder {
         }
         errors.push('Flip not supported with codec "copy"');
       }
-      if (this.watermarkSettings?.enabled) {
+      if (this.watermarkSettings.enabled && this.watermarkSettings.opacity > 0) {
         errors.push('Watermark not supported with codec "copy"');
       }
     }

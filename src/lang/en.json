@@ -349,14 +349,31 @@
     "randomThemeDescription": "Random theme on every launch (after 17:00 only dark themes)"
   },
   "watermark": {
-    "title": "Watermark Settings",
+    "title": "Watermark",
     "selectImage": "Select Image for Watermark",
     "position": "Position",
     "opacity": "Opacity",
+    "size": "Frame width",
+    "margin": "Edge margin",
+    "overlay": "Apply",
+    "imageFilter": "Images",
+    "noImage": "No image selected",
+    "chooseImage": "Choose image",
+    "replaceImage": "Replace",
+    "removeImage": "Remove image",
+    "gifFrame": "GIF · first frame",
+    "pickerError": "Could not open the file picker.",
+    "imageError": "Could not load the image. Check the file or choose another.",
+    "copyWarning": "Re-encode the video to add a watermark.",
+    "useH264": "Choose H.264",
     "positions": {
       "topLeft": "Top Left",
+      "topCenter": "Top Center",
       "topRight": "Top Right",
+      "centerLeft": "Center Left",
+      "centerRight": "Center Right",
       "bottomLeft": "Bottom Left",
+      "bottomCenter": "Bottom Center",
       "bottomRight": "Bottom Right",
       "center": "Center"
     }

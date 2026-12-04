@@ -23,9 +23,7 @@
 
 /* Preview container in VideoSettings */
 .video-settings-preview {
-    width: 380px;
-    min-width: 300px;
-    max-width: 440px;
+    width: clamp(300px, 38vw, 440px);
     flex-shrink: 0;
     padding: 16px;
     padding-left: 0;
@@ -62,17 +60,22 @@
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 760px) {
+    .video-settings-layout {
+        flex-direction: column;
+        overflow-y: auto;
+    }
+
+    .video-settings-layout .settings-content {
+        flex: none;
+        overflow: visible;
+    }
+
     .video-settings-preview {
-        position: absolute;
-        top: 72px;
-        bottom: 80px;
-        right: 12px;
-        width: min(380px, calc(100% - 24px));
-        min-width: 0;
-        height: auto;
-        padding: 0;
-        z-index: 10;
+        order: -1;
+        width: 100%;
+        height: min(45vh, 360px);
+        padding: 14px 20px 0;
     }
 }
 

@@ -1,9 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { open } from '@tauri-apps/api/dialog';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { AudioSettings, VideoSettings as VideoSettingsType, WatermarkSettings as WatermarkSettingsType, DEFAULT_GIF_SETTINGS } from '../types/index';
 import PreviewPanel from '../components/PreviewPanel';
+import WatermarkEditor from '../components/WatermarkEditor';
 import { useFirstPreviewJob } from '../hooks/useRenderQueue';
 import { validateVideoSettings } from '../utils/videoValidation';
 import { isMacOS } from '../utils/platform';
@@ -49,7 +49,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
   const { t, isEmp } = useLanguage();
   const { theme } = useTheme();
   const [expandedSection, setExpandedSection] = useState<'crf' | null>(null);
-  const [showPreview, setShowPreview] = useState(() => !window.matchMedia('(max-width: 900px)').matches);
+  const [showPreview, setShowPreview] = useState(() => !window.matchMedia('(max-width: 760px)').matches);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [showAdvancedHelp, setShowAdvancedHelp] = useState(false);
 
@@ -286,24 +286,6 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
     });
   };
 
-  const handleSelectWatermarkImage = async () => {
-    try {
-      const selected = await open({
-        multiple: false,
-        filters: [{
-          name: 'Image',
-          extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp']
-        }]
-      });
-
-      if (selected && typeof selected === 'string') {
-        setWatermarkSettings(prev => ({ ...prev, imagePath: selected }));
-      }
-    } catch (error) {
-      console.error('Failed to select image:', error);
-    }
-  };
-
   const rateControlMode = settings.rateControlMode || 'crf';
 
   return (
@@ -333,7 +315,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
         </button>
       </header>
 
-      <div className={`video-settings-layout ${showPreview ? 'with-preview' : ''}`}>
+      <div className="video-settings-layout">
         <div className="settings-content">
           <div className="video-settings-extended">
           
@@ -1130,61 +1112,12 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
               </div>
             )}
 
-            {/* Watermark */}
-            <div className="watermark-section" style={{ marginTop: '20px', paddingTop: '16px', borderTop: `1px solid ${theme.colors.border}` }}>
-              <div className="setting-group">
-                <label>{t('watermark.selectImage')}</label>
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                  <button onClick={handleSelectWatermarkImage} style={{ background: theme.colors.primary, color: '#fff', padding: '8px 16px', borderRadius: '6px' }}>
-                    {t('buttons.browse')}
-                  </button>
-                  {watermarkSettings.imagePath && (
-                    <span style={{ color: theme.colors.textSecondary, fontSize: '13px', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                      {watermarkSettings.imagePath}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="setting-group">
-                <label>{t('watermark.position')}</label>
-                <select value={watermarkSettings.position} onChange={(e) => setWatermarkSettings(prev => ({ ...prev, position: e.target.value as WatermarkSettingsType['position'] }))}>
-                  <option value="topLeft">{t('watermark.positions.topLeft')}</option>
-                  <option value="topRight">{t('watermark.positions.topRight')}</option>
-                  <option value="bottomLeft">{t('watermark.positions.bottomLeft')}</option>
-                  <option value="bottomRight">{t('watermark.positions.bottomRight')}</option>
-                  <option value="center">{t('watermark.positions.center')}</option>
-                </select>
-              </div>
-
-              <div className="setting-group">
-                <label>{t('watermark.opacity')} (%)</label>
-                <input type="range" value={watermarkSettings.opacity} onChange={(e) => setWatermarkSettings(prev => ({ ...prev, opacity: Number(e.target.value) }))} 
-                      min="0" max="100" />
-                <span style={{ color: theme.colors.textSecondary }}>{watermarkSettings.opacity}%</span>
-              </div>
-
-              {watermarkSettings.imagePath && (
-                <div className="setting-group">
-                  <label>{t('watermark.preview')}</label>
-                  <div className="glass-card" style={{ 
-                    padding: '16px',
-                    borderRadius: '8px',
-                    textAlign: 'center'
-                  }}>
-                    <img 
-                      src={`file://${watermarkSettings.imagePath}`} 
-                      alt="Watermark preview" 
-                      style={{ 
-                        maxWidth: '100%', 
-                        maxHeight: '180px',
-                        opacity: watermarkSettings.opacity / 100
-                      }} 
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
+            <WatermarkEditor
+              settings={watermarkSettings}
+              setSettings={setWatermarkSettings}
+              copyVideo={!isGifMode && settings.codec === 'copy'}
+              onChooseH264={() => setSettings(previous => ({ ...previous, codec: 'h264', pixelFormat: 'yuv420p' }))}
+            />
           </div>
         </div>
 

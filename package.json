@@ -1,6 +1,6 @@
 {
     "name": "szhimatar",
-    "version": "1.5.1",
+    "version": "1.6.0",
     "description": "Offline video compressor with modern UI",
     "type": "module",
     "scripts": {
