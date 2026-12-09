@@ -542,6 +542,7 @@
     "re_render_new": "重新渲染为新版本"
   },
   "download": {
+    "currentStreamEta": "当前轨道剩余时间",
     "rangeToggle": "下载指定时间段",
     "rangeStart": "从",
     "rangeEnd": "到",

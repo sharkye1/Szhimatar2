@@ -574,6 +574,7 @@
     "videoLoadError": "Failed to load video preview. Try refreshing."
   },
   "download": {
+    "currentStreamEta": "Stream ETA",
     "rangeToggle": "Download a time range",
     "rangeStart": "From",
     "rangeEnd": "To",

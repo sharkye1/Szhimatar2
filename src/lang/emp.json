@@ -542,6 +542,7 @@
     "vpnProxyWarningMessage": ""
   },
   "download": {
+    "currentStreamEta": "",
     "rangeToggle": "",
     "rangeStart": "",
     "rangeEnd": "",

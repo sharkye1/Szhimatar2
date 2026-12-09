@@ -542,6 +542,7 @@
     "re_render_new": "Re-bildigi kiel nova versio"
   },
   "download": {
+    "currentStreamEta": "Resta tempo de la trako",
     "rangeToggle": "Elŝuti tempintervalon",
     "rangeStart": "De",
     "rangeEnd": "Ĝis",

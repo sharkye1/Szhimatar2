@@ -9,14 +9,6 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
 lazy_static! {
-    static ref PROGRESS_RE: Regex =
-        Regex::new(r"(?P<percent>\d+(?:\.\d+)?)%").expect("valid yt-dlp progress regex");
-    static ref ETA_RE: Regex =
-        Regex::new(r"ETA\s+(?P<eta>[0-9:]+)").expect("valid yt-dlp ETA regex");
-    static ref SPEED_RE: Regex =
-        Regex::new(r"at\s+(?P<speed>[^\s]+)").expect("valid yt-dlp speed regex");
-    static ref SIZE_RE: Regex =
-        Regex::new(r"of\s+(?:~\s*)?(?P<size>[^\s]+)").expect("valid yt-dlp size regex");
     static ref MERGER_RE: Regex =
         Regex::new(r#"\[Merger\]\s+Merging formats into "([^"]+)""#).expect("valid merger regex");
     static ref DEST_RE: Regex =
@@ -25,17 +17,24 @@ lazy_static! {
         Regex::new(r#"\[download\]\s+(.+?)\s+has already been downloaded"#).expect("valid already downloaded regex");
     static ref EXTRACT_AUDIO_RE: Regex =
         Regex::new(r#"\[ExtractAudio\]\s+Destination:\s+(.+)$"#).expect("valid extract audio regex");
-    static ref FORMATS_RE: Regex =
-        Regex::new(r#"Downloading \d+ format\(s\):\s*([^\s]+)"#).expect("valid formats regex");
     static ref PROXY_REQUIRED_HOSTS: Arc<Mutex<HashSet<String>>> =
         Arc::new(Mutex::new(HashSet::new()));
 }
 
 pub fn sanitize_url_input(raw: &str) -> String {
     let trimmed = raw.trim();
-    if trimmed.len() > 7 {
-        if let Some(pos) = trimmed[7..].find("https://").or_else(|| trimmed[7..].find("http://")) {
-            return trimmed[..7 + pos].trim().to_string();
+    if let Some((scheme, address)) = trimmed.split_once("://") {
+        if matches!(scheme, "http" | "https") {
+            // Only remove a repeated URL. Embed links can contain another URL.
+            for (offset, _) in address.match_indices("://") {
+                for suffix in ["https", "http"] {
+                    if let Some(first) = address[..offset].strip_suffix(suffix) {
+                        if first == &address[offset + 3..] {
+                            return trimmed[..scheme.len() + 3 + first.len()].to_string();
+                        }
+                    }
+                }
+            }
         }
     }
     trimmed.to_string()
@@ -43,20 +42,12 @@ pub fn sanitize_url_input(raw: &str) -> String {
 
 pub fn extract_host_from_url(url: &str) -> Option<String> {
     let clean = sanitize_url_input(url);
-    let trimmed = clean.trim();
-    let stripped = if let Some(pos) = trimmed.find("://") {
-        &trimmed[pos + 3..]
+    let parsed = if clean.contains("://") {
+        reqwest::Url::parse(&clean)
     } else {
-        trimmed
-    };
-    let without_auth = stripped.split('@').last().unwrap_or(stripped);
-    let host = without_auth.split(&['/', '?', '#', ':'][..]).next()?.trim().to_lowercase();
-    let clean = host.trim_start_matches("www.").to_string();
-    if clean.is_empty() {
-        None
-    } else {
-        Some(clean)
-    }
+        reqwest::Url::parse(&format!("https://{clean}"))
+    }.ok()?;
+    Some(parsed.host_str()?.trim_start_matches("www.").to_string())
 }
 
 pub fn mark_host_requires_proxy(url: &str) {
@@ -102,7 +93,6 @@ pub struct VideoMetadataResponse {
     pub formats: Vec<FormatOption>,
 }
 
-#[allow(dead_code)]
 #[derive(Debug, Deserialize)]
 struct YtDlpFormat {
     ext: Option<String>,
@@ -116,6 +106,20 @@ struct YtDlpFormat {
 impl YtDlpFormat {
     fn effective_filesize(&self) -> Option<u64> {
         self.filesize.or(self.filesize_approx)
+    }
+
+    fn has_video(&self) -> bool {
+        match self.vcodec.as_deref() {
+            Some(codec) => codec != "none",
+            None => !matches!(
+                self.ext.as_deref(),
+                Some("aac" | "flac" | "m4a" | "mka" | "mp3" | "oga" | "ogg" | "opus" | "wav")
+            ),
+        }
+    }
+
+    fn has_audio(&self) -> bool {
+        self.acodec.as_deref() != Some("none")
     }
 }
 
@@ -140,8 +144,9 @@ pub struct DownloadProgressPayload {
     pub job_id: String,
     pub url: String,
     pub title: Option<String>,
-    pub progress_percent: f64,
+    pub progress_percent: Option<f64>,
     pub eta: Option<String>,
+    pub eta_for_current_stream: bool,
     pub speed: Option<String>,
     pub total_size: Option<String>,
     pub line: String,
@@ -496,7 +501,24 @@ pub fn classify_error_message(err: &str) -> (bool, Option<String>) {
     if lower.contains("unsupported url") {
         return (
             false,
-            Some("Неподдерживаемый URL. yt-dlp не имеет модуля для скачивания с данного адреса.".to_string()),
+            Some("yt-dlp не нашёл медиа по этому адресу. Попробуйте ссылку на отдельную запись или на файл.".to_string()),
+        );
+    }
+
+    if lower.contains("requested format is not available") {
+        return (
+            false,
+            Some("Выбранный формат недоступен. Проверьте ссылку заново или выберите «Best Quality (Auto)».".to_string()),
+        );
+    }
+
+    if lower.contains("only works when logged-in")
+        || lower.contains("login required")
+        || lower.contains("you need to log in")
+    {
+        return (
+            false,
+            Some("Для этой ссылки сайт требует вход в аккаунт.".to_string()),
         );
     }
 
@@ -527,6 +549,7 @@ pub fn classify_error_message(err: &str) -> (bool, Option<String>) {
     // 14. FFmpeg / Postprocessor Error
     if lower.contains("ffprobe and ffmpeg not found")
         || lower.contains("ffmpeg not found")
+        || lower.contains("ffmpeg is not installed")
         || lower.contains("ffprobe not found")
         || lower.contains("postprocessing: error opening output")
         || lower.contains("please install or provide the path to a working ffmpeg")
@@ -781,26 +804,16 @@ pub fn update_yt_dlp_in_background(app_handle: AppHandle) {
 }
 
 
-fn format_label(height: u32, ext: &str) -> String {
-    if ext.eq_ignore_ascii_case("mp4") {
-        format!("MP4 {}p", height)
-    } else {
-        format!("{} {}p", ext.to_uppercase(), height)
-    }
-}
+const VIDEO_QUALITY_AUTO: &str = "bestvideo*+bestaudio/bestvideo*";
+const AUDIO_QUALITY_AUTO: &str = "bestaudio/best[acodec!=?none]";
 
 fn choose_best_video_formats(info: &YtDlpInfo) -> Vec<FormatOption> {
     let mut by_height: BTreeMap<u32, &YtDlpFormat> = BTreeMap::new();
     let mut has_video = false;
+    let has_audio = info.formats.iter().any(YtDlpFormat::has_audio);
 
     for format in &info.formats {
-        let is_video = format
-            .vcodec
-            .as_deref()
-            .map(|value| value != "none")
-            .unwrap_or(false);
-
-        if !is_video {
+        if !format.has_video() {
             continue;
         }
 
@@ -829,30 +842,20 @@ fn choose_best_video_formats(info: &YtDlpInfo) -> Vec<FormatOption> {
 
     let mut options = Vec::new();
 
-    if !has_video && !info.formats.is_empty() {
+    if has_video {
         options.push(FormatOption {
-            label: "Audio (MP3)".to_string(),
-            quality: "bestaudio/best".to_string(),
-            format: "mp3".to_string(),
-            ext: "mp3".to_string(),
+            label: "Best Quality (Auto)".to_string(),
+            quality: VIDEO_QUALITY_AUTO.to_string(),
+            format: "best".to_string(),
+            ext: "best".to_string(),
             height: None,
             filesize: None,
-            is_audio_only: true,
+            is_audio_only: false,
         });
 
         options.push(FormatOption {
-            label: "Audio (Original)".to_string(),
-            quality: "bestaudio/best".to_string(),
-            format: "best".to_string(),
-            ext: "m4a".to_string(),
-            height: None,
-            filesize: None,
-            is_audio_only: true,
-        });
-    } else {
-        options.push(FormatOption {
-            label: "Best Quality (Auto)".to_string(),
-            quality: "bestvideo+bestaudio/best".to_string(),
+            label: "MP4 (Auto)".to_string(),
+            quality: VIDEO_QUALITY_AUTO.to_string(),
             format: "mp4".to_string(),
             ext: "mp4".to_string(),
             height: None,
@@ -860,37 +863,46 @@ fn choose_best_video_formats(info: &YtDlpInfo) -> Vec<FormatOption> {
             is_audio_only: false,
         });
 
+        for (height, format) in by_height.iter().rev() {
+            let (container, label) = match format.ext.as_deref() {
+                Some("mp4") => ("mp4", "MP4"),
+                Some("webm") => ("webm", "WEBM"),
+                _ => ("best", "Original"),
+            };
+            options.push(FormatOption {
+                label: format!("{label} {height}p"),
+                quality: format!("bestvideo*[height={height}]+bestaudio/bestvideo*[height={height}]"),
+                format: container.to_string(),
+                ext: container.to_string(),
+                height: Some(*height),
+                filesize: format.effective_filesize(),
+                is_audio_only: false,
+            });
+        }
+    }
+
+    if has_audio {
         options.push(FormatOption {
-            label: "Audio Only (MP3)".to_string(),
-            quality: "bestaudio/best".to_string(),
+            label: if has_video { "Audio Only (MP3)" } else { "Audio (MP3)" }.to_string(),
+            quality: AUDIO_QUALITY_AUTO.to_string(),
             format: "mp3".to_string(),
             ext: "mp3".to_string(),
             height: None,
             filesize: None,
             is_audio_only: true,
         });
+    }
 
-        for (height, format) in by_height.iter().rev() {
-            let ext = format
-                .ext
-                .clone()
-                .unwrap_or_else(|| "mp4".to_string())
-                .to_lowercase();
-            let selector = format!("bestvideo[height<={}]+bestaudio/best[height<={}]/best", height, height);
-
-            options.insert(
-                options.len().saturating_sub(1),
-                FormatOption {
-                    label: format_label(*height, &ext),
-                    quality: selector,
-                    format: ext.clone(),
-                    ext,
-                    height: Some(*height),
-                    filesize: format.effective_filesize(),
-                    is_audio_only: false,
-                },
-            );
-        }
+    if has_audio && !has_video {
+        options.push(FormatOption {
+            label: "Audio (Original)".to_string(),
+            quality: AUDIO_QUALITY_AUTO.to_string(),
+            format: "best".to_string(),
+            ext: "best".to_string(),
+            height: None,
+            filesize: None,
+            is_audio_only: true,
+        });
     }
 
     options
@@ -910,7 +922,7 @@ async fn fetch_formats_with_yt_dlp(
     proxy: Option<&str>,
 ) -> Result<VideoMetadataResponse, TechnicalDetails> {
     let mut args = vec![
-        "-J".to_string(),
+        "--dump-json".to_string(),
         "--encoding".to_string(),
         "utf-8".to_string(),
         "--force-ipv4".to_string(),
@@ -926,7 +938,8 @@ async fn fetch_formats_with_yt_dlp(
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36".to_string(),
         "--no-warnings".to_string(),
         "--no-playlist".to_string(),
-        "--flat-playlist".to_string(),
+        "--playlist-items".to_string(),
+        "1".to_string(),
         "--no-check-formats".to_string(),
         "--skip-download".to_string(),
         "--compat-options".to_string(),
@@ -1049,6 +1062,17 @@ async fn fetch_formats_with_yt_dlp(
     };
 
     let formats = choose_best_video_formats(&info);
+    if formats.is_empty() {
+        return Err(build_technical_details(
+            url,
+            &yt_dlp_path,
+            &args,
+            output.status.code(),
+            "По ссылке не найдено доступное видео или аудио. Вставьте ссылку на отдельную запись.".to_string(),
+            None,
+            None,
+        ));
+    }
     Ok(VideoMetadataResponse {
         title: info.title,
         duration: info.duration,
@@ -1169,55 +1193,187 @@ fn sanitize_meta_field(s: &str) -> Option<String> {
     }
 }
 
-fn parse_progress_line(line: &str) -> Option<(f64, Option<String>, Option<String>, Option<String>)> {
-    if let Some(pos) = line.find("SZ_PROGRESS:") {
-        let payload = &line[pos + "SZ_PROGRESS:".len()..];
-        let parts: Vec<&str> = payload.split('|').collect();
-        if !parts.is_empty() {
-            let percent_str = parts[0].trim().trim_end_matches('%').trim();
-            let percent = percent_str.parse::<f64>().ok()?;
-            let eta = parts.get(1).and_then(|s| sanitize_meta_field(s));
-            let speed = parts.get(2).and_then(|s| sanitize_meta_field(s));
-            let total_size = parts.get(3).and_then(|s| sanitize_meta_field(s));
-            return Some((percent, eta, speed, total_size));
-        }
-    }
+const DOWNLOAD_PROGRESS_PREFIX: &str = "SZ_PROGRESS:";
+const DOWNLOAD_STREAMS_PREFIX: &str = "SZ_STREAMS:";
 
-    let percent = PROGRESS_RE
-        .captures(line)
-        .and_then(|caps| caps.name("percent"))
-        .and_then(|value| value.as_str().parse::<f64>().ok())?;
-
-    let eta = ETA_RE
-        .captures(line)
-        .and_then(|caps| caps.name("eta"))
-        .and_then(|m| sanitize_meta_field(m.as_str()));
-
-    let speed = SPEED_RE
-        .captures(line)
-        .and_then(|caps| caps.name("speed"))
-        .and_then(|m| sanitize_meta_field(m.as_str()));
-
-    let total_size = SIZE_RE
-        .captures(line)
-        .and_then(|caps| caps.name("size"))
-        .and_then(|m| sanitize_meta_field(m.as_str()));
-
-    Some((percent, eta, speed, total_size))
+#[derive(Deserialize)]
+struct TransferProgress {
+    status: String,
+    downloaded_bytes: Option<u64>,
+    total_bytes: Option<u64>,
+    total_bytes_estimate: Option<f64>,
+    fragment_index: Option<u64>,
+    fragment_count: Option<u64>,
+    #[serde(rename = "_eta_str")]
+    eta: Option<String>,
+    #[serde(rename = "eta")]
+    eta_seconds: Option<f64>,
+    #[serde(rename = "_speed_str")]
+    speed: Option<String>,
+    #[serde(rename = "speed")]
+    bytes_per_second: Option<f64>,
 }
 
-fn parse_progress_meta(line: &str) -> (Option<String>, Option<f64>) {
-    if let Some(pos) = line.find("SZ_PROGRESS:") {
-        let payload = &line[pos + "SZ_PROGRESS:".len()..];
-        let parts: Vec<&str> = payload.split('|').collect();
-        let title = parts.get(4).and_then(|s| sanitize_meta_field(s));
-        let duration = parts
-            .get(5)
-            .and_then(|s| sanitize_meta_field(s))
-            .and_then(|s| s.parse::<f64>().ok());
-        return (title, duration);
+impl TransferProgress {
+    fn finished(&self) -> bool {
+        self.status == "finished"
     }
-    (None, None)
+
+    fn download_speed(&self) -> Option<f64> {
+        self.bytes_per_second.filter(|speed| speed.is_finite() && *speed > 0.0)
+    }
+
+    fn remaining_seconds(&self) -> Option<f64> {
+        self.eta_seconds
+            .filter(|seconds| seconds.is_finite() && *seconds >= 0.0)
+            .or_else(|| {
+                let remaining = self.total_bytes?.saturating_sub(self.downloaded_bytes?);
+                Some(remaining as f64 / self.download_speed()?)
+            })
+            .filter(|seconds| seconds.is_finite())
+    }
+
+    fn display_eta(&self) -> Option<String> {
+        if self.finished() {
+            return None;
+        }
+        self.eta.as_deref().and_then(sanitize_meta_field)
+            .or_else(|| self.remaining_seconds().map(format_duration_compact))
+    }
+
+    fn fraction(&self) -> Option<f64> {
+        if self.finished() {
+            return Some(1.0);
+        }
+        let fraction = match (self.downloaded_bytes, self.total_bytes, self.fragment_count) {
+            (Some(downloaded), Some(total), _) if total > 0 => downloaded as f64 / total as f64,
+            // yt-dlp extrapolates byte estimates from the first fragments, whose
+            // sizes can differ substantially from the rest of the stream.
+            (_, _, Some(count)) if count > 1 => self.fragment_index? as f64 / count as f64,
+            (Some(downloaded), _, Some(1)) => {
+                let total = self.total_bytes_estimate.filter(|&total| total > 0.0)?;
+                downloaded as f64 / total
+            }
+            _ => return None,
+        };
+        Some(fraction.min(1.0))
+    }
+
+    fn display_size(&self) -> Option<String> {
+        self.total_bytes
+            .map(format_bytes)
+            .or_else(|| {
+                self.total_bytes_estimate
+                    .map(|size| format!("~{}", format_bytes(size as u64)))
+            })
+            .or_else(|| self.downloaded_bytes.map(format_bytes))
+    }
+}
+
+#[derive(Deserialize)]
+struct TransferMetadata {
+    format_id: Option<String>,
+    title: Option<String>,
+    duration: Option<f64>,
+}
+
+fn parse_transfer(line: &str) -> Option<(TransferProgress, TransferMetadata)> {
+    let (progress, info) = line.strip_prefix(DOWNLOAD_PROGRESS_PREFIX)?.split_once('|')?;
+    Some((serde_json::from_str(progress).ok()?, serde_json::from_str(info).ok()?))
+}
+
+#[derive(Deserialize)]
+struct DownloadStream {
+    format_id: String,
+    filesize: Option<u64>,
+    filesize_approx: Option<u64>,
+}
+
+impl DownloadStream {
+    fn size(&self) -> Option<u64> {
+        self.filesize.or(self.filesize_approx).filter(|&size| size > 0)
+    }
+}
+
+#[derive(Default)]
+struct DownloadProgress {
+    streams: Vec<DownloadStream>,
+    fractions: BTreeMap<String, Option<f64>>,
+}
+
+struct DownloadProgressReport {
+    percent: Option<f64>,
+    size: Option<String>,
+    eta: Option<String>,
+    eta_for_current_stream: bool,
+}
+
+impl DownloadProgress {
+    fn stream_fraction(&self, stream: &DownloadStream) -> Option<f64> {
+        self.fractions.get(&stream.format_id).copied().unwrap_or(Some(0.0))
+    }
+
+    fn total_eta(&self, active_id: &str, transfer: &TransferProgress) -> Option<String> {
+        let remaining_bytes = self.streams.iter()
+            .filter(|stream| stream.format_id != active_id)
+            .try_fold(0.0, |total, stream| {
+                let fraction = self.stream_fraction(stream)?;
+                if fraction == 1.0 {
+                    return Some(total);
+                }
+                Some(total + stream.size()? as f64 * (1.0 - fraction))
+            })?;
+        if remaining_bytes == 0.0 {
+            return transfer.display_eta();
+        }
+        let seconds = transfer.remaining_seconds()? + remaining_bytes / transfer.download_speed()?;
+        seconds.is_finite().then(|| format_duration_compact(seconds))
+    }
+
+    fn update(
+        &mut self,
+        transfer: &TransferProgress,
+        format_id: Option<&str>,
+    ) -> DownloadProgressReport {
+        let fraction = transfer.fraction();
+        let eta = transfer.display_eta();
+        let Some(format_id) = format_id.filter(|id| {
+            self.streams.len() > 1 && self.streams.iter().any(|stream| stream.format_id == *id)
+        }) else {
+            return DownloadProgressReport {
+                percent: fraction.map(|value| value * 98.0),
+                size: transfer.display_size(),
+                eta,
+                eta_for_current_stream: false,
+            };
+        };
+
+        self.fractions.insert(format_id.to_owned(), fraction);
+        let total_size = self
+            .streams
+            .iter()
+            .try_fold(0u64, |total, stream| total.checked_add(stream.size()?));
+        let total_weight = total_size.map_or(self.streams.len() as f64, |size| size as f64);
+        let completed_weight = self.streams.iter().try_fold(0.0, |total, stream| {
+            let weight = total_size.and(stream.size()).map_or(1.0, |size| size as f64);
+            Some(total + weight * self.stream_fraction(stream)?)
+        });
+        let size = total_size.map(|size| {
+            let formatted = format_bytes(size);
+            if self.streams.iter().all(|stream| stream.filesize.is_some()) {
+                formatted
+            } else {
+                format!("~{formatted}")
+            }
+        });
+        let total_eta = eta.as_ref().and_then(|_| self.total_eta(format_id, transfer));
+        DownloadProgressReport {
+            percent: completed_weight.map(|value| value / total_weight * 98.0),
+            size,
+            eta_for_current_stream: eta.is_some() && total_eta.is_none(),
+            eta: total_eta.or(eta),
+        }
+    }
 }
 
 // A separate name per request also isolates concurrent downloads and qualities.
@@ -1306,6 +1462,8 @@ fn build_download_command_args(
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36".to_string(),
         "--no-warnings".to_string(),
         "--no-playlist".to_string(),
+        "--playlist-items".to_string(),
+        "1".to_string(),
         "--compat-options".to_string(),
         "no-youtube-unavailable-videos".to_string(),
         "-P".to_string(),
@@ -1316,9 +1474,11 @@ fn build_download_command_args(
         "--no-quiet".to_string(),
         "--print".to_string(),
         "after_move:SZ_FILEPATH:%(filepath)j".to_string(),
+        "--print".to_string(),
+        format!("before_dl:{DOWNLOAD_STREAMS_PREFIX}%(requested_formats.:.{{format_id,filesize,filesize_approx}}|[])j"),
         "--progress".to_string(),
         "--progress-template".to_string(),
-        "download:SZ_PROGRESS:%(progress._percent_str)s|%(progress._eta_str)s|%(progress._speed_str)s|%(progress._total_bytes_str,progress._total_bytes_estimate_str,progress._downloaded_bytes_str)s|%(info.title)s|%(info.duration)s".to_string(),
+        format!("download:{DOWNLOAD_PROGRESS_PREFIX}%(progress.{{status,downloaded_bytes,total_bytes,total_bytes_estimate,fragment_index,fragment_count,eta,speed,_eta_str,_speed_str}})j|%(info.{{format_id,title,duration}})j"),
         "--progress-template".to_string(),
         "postprocess:SZ_POST:%(progress.status)s|%(info.filepath)s|%(info.title)s|%(info.duration)s".to_string(),
     ];
@@ -1335,33 +1495,29 @@ fn build_download_command_args(
     }
 
     if format.eq_ignore_ascii_case("mp3") {
-        command_args.extend(["-f", "bestaudio/best", "-x", "--audio-format", "mp3"].map(String::from));
+        command_args.extend(["-f", AUDIO_QUALITY_AUTO, "-x", "--audio-format", "mp3"].map(String::from));
     } else {
         let container = format.to_lowercase();
         if !quality.trim().is_empty() {
-            let selector = match container.as_str() {
-                "mp4" | "webm" => {
-                    // HLS extractors can label a separate MP4 audio track as mp4.
-                    let audio_selector = if container == "mp4" {
-                        "bestaudio[ext~='^(m4a|mp4)$']"
-                    } else {
-                        "bestaudio[ext=webm]"
-                    };
-                    quality.replace("bestvideo", &format!("bestvideo[ext={}]", container))
-                        .replace("bestaudio", audio_selector)
-                        .replace("/best", &format!("/best[ext={}]", container))
-                }
-                _ => quality.to_string(),
-            };
-            command_args.push("-f".to_string());
-            command_args.push(selector);
+            command_args.extend(["-f", quality].map(String::from));
         }
-        if container != "best" {
-            command_args.push("--merge-output-format".to_string());
-            command_args.push(container.clone());
-            // Merging alone does not enforce the container for single-stream files.
-            command_args.push("--remux-video".to_string());
-            command_args.push(container);
+        match container.as_str() {
+            "mp4" | "webm" => {
+                let sort = if container == "mp4" {
+                    "res,vext:mp4,aext:m4a"
+                } else {
+                    "res,vext:webm,aext:webm"
+                };
+                // Let yt-dlp merge into the native container before converting if needed.
+                command_args.extend(["-S", sort, "--recode-video", &container].map(String::from));
+            }
+            "best" => {}
+            _ => {
+                command_args.extend([
+                    "--merge-output-format".to_string(), container.clone(),
+                    "--remux-video".to_string(), container,
+                ]);
+            }
         }
     }
 
@@ -1554,9 +1710,7 @@ pub async fn download_media_link(
             let mut stdout_handle = tokio::spawn(async move {
                 let mut captured_lines: Vec<String> = Vec::new();
                 let mut last_emit = Instant::now() - Duration::from_millis(200);
-                let mut has_multiple_streams = false;
-                let mut current_stream = 0usize;
-                let mut highest_reported_percent = 0.0f64;
+                let mut progress = DownloadProgress::default();
 
                 if let Some(stdout) = stdout {
                     use tokio::io::AsyncBufReadExt;
@@ -1566,18 +1720,14 @@ pub async fn download_media_link(
                     while let Ok(Some(line)) = lines.next_line().await {
                         let trimmed = line.trim();
 
-                        // Detect multi-stream format (e.g. 136+140)
-                        if let Some(caps) = FORMATS_RE.captures(trimmed) {
-                            if let Some(m) = caps.get(1) {
-                                if m.as_str().contains('+') {
-                                    has_multiple_streams = true;
-                                }
+                        if let Some(payload) = trimmed.strip_prefix(DOWNLOAD_STREAMS_PREFIX) {
+                            if let Ok(streams) = serde_json::from_str(payload) {
+                                progress = DownloadProgress { streams, ..Default::default() };
                             }
+                            continue;
                         }
 
-                        // Parse postprocess template marker
-                        if let Some(pos) = trimmed.find("SZ_POST:") {
-                            let payload = &trimmed[pos + "SZ_POST:".len()..];
+                        if let Some(payload) = trimmed.strip_prefix("SZ_POST:") {
                             let parts: Vec<&str> = payload.split('|').collect();
                             let status = parts.first().map(|s| s.trim()).unwrap_or("");
 
@@ -1618,7 +1768,6 @@ pub async fn download_media_link(
                             }
 
                             if status == "started" {
-                                highest_reported_percent = highest_reported_percent.max(99.0);
                                 let cur_title = title_for_stdout.lock().ok().and_then(|t| t.clone());
                                 let _ = app_handle_progress.emit_all(
                                     "download-progress",
@@ -1626,8 +1775,9 @@ pub async fn download_media_link(
                                         job_id: job_id_progress.clone(),
                                         url: url_progress.clone(),
                                         title: cur_title,
-                                        progress_percent: highest_reported_percent,
+                                        progress_percent: Some(99.0),
                                         eta: None,
+                                        eta_for_current_stream: false,
                                         speed: None,
                                         total_size: None,
                                         line: line.clone(),
@@ -1636,36 +1786,8 @@ pub async fn download_media_link(
                             }
                         }
 
-                        // Legacy markers
-                        if let Some(pos) = trimmed.find("SZ_TITLE:") {
-                            let title = trimmed[pos + "SZ_TITLE:".len()..].trim().to_string();
-                            if !title.is_empty() {
-                                if let Ok(mut lock) = title_for_stdout.lock() {
-                                    *lock = Some(title.clone());
-                                }
-                                let _ = app_handle_progress.emit_all(
-                                    "download-progress",
-                                    DownloadProgressPayload {
-                                        job_id: job_id_progress.clone(),
-                                        url: url_progress.clone(),
-                                        title: Some(title),
-                                        progress_percent: highest_reported_percent,
-                                        eta: None,
-                                        speed: None,
-                                        total_size: None,
-                                        line: line.clone(),
-                                    },
-                                );
-                            }
-                        } else if let Some(pos) = trimmed.find("SZ_DURATION:") {
-                            let dur_str = trimmed[pos + "SZ_DURATION:".len()..].trim();
-                            if let Ok(dur) = dur_str.parse::<f64>() {
-                                if let Ok(mut lock) = duration_for_stdout.lock() {
-                                    *lock = Some(dur);
-                                }
-                            }
-                        } else if let Some(pos) = trimmed.find("SZ_FILEPATH:") {
-                            if let Ok(path) = serde_json::from_str::<String>(&trimmed[pos + "SZ_FILEPATH:".len()..]) {
+                        if let Some(payload) = trimmed.strip_prefix("SZ_FILEPATH:") {
+                            if let Ok(path) = serde_json::from_str::<String>(payload) {
                                 if let Ok(mut lock) = final_output_stdout.lock() {
                                     *lock = Some(path);
                                 }
@@ -1695,7 +1817,6 @@ pub async fn download_media_link(
                                 }
                             }
                         } else if let Some(caps) = DEST_RE.captures(trimmed) {
-                            current_stream += 1;
                             if let Some(m) = caps.get(1) {
                                 let clean = m.as_str().trim().trim_matches('"').to_string();
                                 if let Ok(mut lock) = filepath_for_stdout.lock() {
@@ -1706,56 +1827,47 @@ pub async fn download_media_link(
                             }
                         }
 
-                        let (meta_title, meta_dur) = parse_progress_meta(&line);
-                        if let Some(t) = meta_title {
-                            if let Ok(mut lock) = title_for_stdout.lock() {
-                                if lock.is_none() {
-                                    *lock = Some(t);
+                        if let Some((transfer, metadata)) = parse_transfer(trimmed) {
+                            if let Some(title) = metadata.title {
+                                if let Ok(mut lock) = title_for_stdout.lock() {
+                                    if lock.is_none() {
+                                        *lock = Some(title);
+                                    }
                                 }
                             }
-                        }
-                        if let Some(d) = meta_dur {
-                            if let Ok(mut lock) = duration_for_stdout.lock() {
-                                if lock.is_none() {
-                                    *lock = Some(d);
+                            if let Some(duration) = metadata.duration {
+                                if let Ok(mut lock) = duration_for_stdout.lock() {
+                                    if lock.is_none() {
+                                        *lock = Some(duration);
+                                    }
                                 }
                             }
-                        }
 
-                        if let Some((progress_percent, eta, speed, total_size)) = parse_progress_line(&line) {
-                            let mapped_percent = if has_multiple_streams {
-                                if current_stream <= 1 {
-                                    (progress_percent * 0.88).min(88.0)
-                                } else {
-                                    (88.0 + progress_percent * 0.10).min(98.0)
-                                }
-                            } else {
-                                progress_percent.min(98.0)
-                            };
-
-                            highest_reported_percent = highest_reported_percent.max(mapped_percent);
-
-                            if last_emit.elapsed() >= Duration::from_millis(80) || highest_reported_percent >= 98.0 {
+                            let report = progress.update(&transfer, metadata.format_id.as_deref());
+                            if last_emit.elapsed() >= Duration::from_millis(80) || transfer.finished() {
                                 last_emit = Instant::now();
                                 let cur_title = title_for_stdout.lock().ok().and_then(|t| t.clone());
+                                let speed = transfer.speed.as_deref().and_then(sanitize_meta_field);
                                 let _ = app_handle_progress.emit_all(
                                     "download-progress",
                                     DownloadProgressPayload {
                                         job_id: job_id_progress.clone(),
                                         url: url_progress.clone(),
                                         title: cur_title,
-                                        progress_percent: highest_reported_percent,
-                                        eta,
+                                        progress_percent: report.percent,
+                                        eta: report.eta,
+                                        eta_for_current_stream: report.eta_for_current_stream,
                                         speed,
-                                        total_size,
-                                        line: line.clone(),
+                                        total_size: report.size,
+                                        line,
                                     },
                                 );
                             }
+                            continue;
                         }
-                        if !line.trim().is_empty()
-                            && !trimmed.starts_with("download:SZ_PROGRESS:")
-                            && !trimmed.starts_with("postprocess:SZ_POST:")
+                        if !trimmed.is_empty()
+                            && !trimmed.starts_with(DOWNLOAD_PROGRESS_PREFIX)
+                            && !trimmed.starts_with("SZ_POST:")
                         {
                             if captured_lines.len() < 100 {
                                 captured_lines.push(line);
@@ -1921,8 +2033,9 @@ pub async fn download_media_link(
                                             job_id: job_id_clone.clone(),
                                             url: url.clone(),
                                             title: cur_title,
-                                            progress_percent: 0.0,
+                                            progress_percent: Some(0.0),
                                             eta: None,
+                                            eta_for_current_stream: false,
                                             speed: None,
                                             total_size: None,
                                             line: "Прямое скачивание не удалось. Повторная попытка через прокси...".to_string(),
@@ -1953,8 +2066,9 @@ pub async fn download_media_link(
                                         job_id: job_id_clone.clone(),
                                         url: url.clone(),
                                         title: cur_title,
-                                        progress_percent: 0.0,
+                                        progress_percent: Some(0.0),
                                         eta: None,
+                                        eta_for_current_stream: false,
                                         speed: None,
                                         total_size: None,
                                         line: "Подключение через прокси не удалось. Повторная попытка напрямую...".to_string(),
@@ -2092,55 +2206,36 @@ mod tests {
     }
 
     #[test]
-    fn requested_container_controls_selection_merge_and_remux() {
+    fn requested_container_does_not_narrow_the_available_streams() {
+        let quality = "bestvideo*[height=720]+bestaudio/bestvideo*[height=720]";
         for container in ["mp4", "webm"] {
-            let args = build_download_command_args("/tmp", container,
-                "bestvideo[height<=720]+bestaudio/best[height<=720]/best",
+            let args = build_download_command_args("/tmp", container, quality,
                 "https://example.com/video", None, "%(id)s.%(ext)s", None);
-            for option in ["--merge-output-format", "--remux-video"] {
-                let index = args.iter().position(|a| a == option).unwrap();
-                assert_eq!(args[index + 1], container);
-            }
-            let index = args.iter().position(|a| a == "-f").unwrap();
-            let audio_filter = if container == "mp4" {
-                "[ext~='^(m4a|mp4)$']"
-            } else {
-                "[ext=webm]"
-            };
-            assert_eq!(
-                args[index + 1],
-                format!("bestvideo[ext={container}][height<=720]+bestaudio{audio_filter}/best[ext={container}][height<=720]/best[ext={container}]")
-            );
+            assert!(args.windows(2).any(|args| args == ["-f", quality]));
+            assert!(!args.iter().any(|arg| arg == "--merge-output-format"));
+            assert!(args.windows(2).any(|args| args == ["--recode-video", container]));
             assert!(args.contains(&"after_move:SZ_FILEPATH:%(filepath)j".to_string()));
         }
-        let original = build_download_command_args("/tmp", "best", "bestaudio/best",
+        let original = build_download_command_args("/tmp", "best", AUDIO_QUALITY_AUTO,
             "https://example.com/audio", None, "%(id)s.%(ext)s", None);
-        assert!(!original.contains(&"--remux-video".to_string()));
-        assert!(!original.contains(&"--merge-output-format".to_string()));
+        assert!(original.windows(2).any(|args| args == ["-f", AUDIO_QUALITY_AUTO]));
+        assert!(!original.iter().any(|arg| matches!(
+            arg.as_str(), "--recode-video" | "--remux-video" | "--merge-output-format"
+        )));
     }
 
     #[test]
-    fn test_parse_progress_custom_marker() {
-        let line = "SZ_PROGRESS:45.5%|00:12|2.50MiB/s|14.2MiB";
-        let parsed = parse_progress_line(line);
-        assert!(parsed.is_some());
-        let (percent, eta, speed, total_size) = parsed.unwrap();
-        assert!((percent - 45.5).abs() < 1e-6);
-        assert_eq!(eta, Some("00:12".to_string()));
-        assert_eq!(speed, Some("2.50MiB/s".to_string()));
-        assert_eq!(total_size, Some("14.2MiB".to_string()));
-    }
+    fn download_progress_ignores_percent_signs_in_logs() {
+        assert!(parse_transfer("[download] Destination: 99% complete.mp4").is_none());
+        assert!(parse_transfer("[info] title containing SZ_PROGRESS:100%").is_none());
 
-    #[test]
-    fn test_parse_progress_fallback_standard() {
-        let line = "[download]  23.5% of 10.00MiB at 2.50MiB/s ETA 00:03";
-        let parsed = parse_progress_line(line);
-        assert!(parsed.is_some());
-        let (percent, eta, speed, total_size) = parsed.unwrap();
-        assert!((percent - 23.5).abs() < 1e-6);
-        assert_eq!(eta, Some("00:03".to_string()));
-        assert_eq!(speed, Some("2.50MiB/s".to_string()));
-        assert_eq!(total_size, Some("10.00MiB".to_string()));
+        let line = r#"SZ_PROGRESS:{"status":"downloading","downloaded_bytes":20,"total_bytes":200,"_eta_str":"00:12","_speed_str":"2.50MiB/s"}|{"format_id":"http","title":"99% | Clip","duration":30.087}"#;
+        let (transfer, metadata) = parse_transfer(line).unwrap();
+        assert_eq!(transfer.fraction(), Some(0.1));
+        assert_eq!(transfer.eta.as_deref(), Some("00:12"));
+        assert_eq!(transfer.speed.as_deref(), Some("2.50MiB/s"));
+        assert_eq!(metadata.title.as_deref(), Some("99% | Clip"));
+        assert_eq!(metadata.duration, Some(30.087));
     }
 
     #[test]
@@ -2164,6 +2259,29 @@ mod tests {
         assert_eq!(options.first().unwrap().label, "Audio (MP3)");
         assert_eq!(options.first().unwrap().format, "mp3");
         assert!(options.first().unwrap().is_audio_only);
+    }
+
+    #[test]
+    fn metadata_keeps_original_formats_and_only_offers_audio_when_available() {
+        let info: YtDlpInfo = serde_json::from_str(r#"{
+            "formats": [
+                {"ext":"mhtml","vcodec":"none","acodec":"none"},
+                {"ext":"mov","height":720,"vcodec":"avc1","acodec":"none"},
+                {"ext":"webm","height":480,"vcodec":"vp9","acodec":"none"}
+            ]
+        }"#).unwrap();
+        let options = choose_best_video_formats(&info);
+        assert_eq!(options[0].format, "best");
+        assert_eq!(options[1].format, "mp4");
+        assert_eq!(options[2].label, "Original 720p");
+        assert_eq!(options[2].quality, "bestvideo*[height=720]+bestaudio/bestvideo*[height=720]");
+        assert_eq!(options[3].label, "WEBM 480p");
+        assert!(options.iter().all(|option| !option.is_audio_only));
+
+        let direct: YtDlpInfo = serde_json::from_str(r#"{"formats":[{"ext":"mp4"}]}"#).unwrap();
+        assert_eq!(choose_best_video_formats(&direct)[0].format, "best");
+        let empty: YtDlpInfo = serde_json::from_str(r#"{"formats":[]}"#).unwrap();
+        assert!(choose_best_video_formats(&empty).is_empty());
     }
 
     #[test]
@@ -2225,45 +2343,73 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_progress_meta() {
-        let line = "SZ_PROGRESS: 25.0%|Unknown|     0.00B/s|   2.97KiB|Wah pedal test|30.087";
-        let (title, duration) = parse_progress_meta(line);
-        assert_eq!(title, Some("Wah pedal test".to_string()));
-        assert_eq!(duration, Some(30.087));
+    fn fragment_progress_uses_the_playlist_instead_of_an_early_byte_estimate() {
+        let line = r#"SZ_PROGRESS:{"status":"downloading","downloaded_bytes":990,"total_bytes_estimate":1000.5,"fragment_index":1,"fragment_count":50}|{}"#;
+        let (transfer, _) = parse_transfer(line).unwrap();
+        assert_eq!(transfer.fraction(), Some(0.02));
+
+        let line = r#"SZ_PROGRESS:{"status":"downloading","downloaded_bytes":990}|{}"#;
+        let (transfer, _) = parse_transfer(line).unwrap();
+        assert_eq!(transfer.fraction(), None);
     }
 
     #[test]
-    fn test_parse_progress_hls_spacing_and_na() {
-        let line = "SZ_PROGRESS:  0.4%|Unknown|   9.19KiB/s| 396.61KiB|Wah pedal test|30.087";
-        let parsed = parse_progress_line(line);
-        assert!(parsed.is_some());
-        let (percent, eta, speed, total_size) = parsed.unwrap();
-        assert!((percent - 0.4).abs() < 1e-6);
-        assert_eq!(eta, None); // "Unknown" sanitized to None
-        assert_eq!(speed, Some("9.19KiB/s".to_string()));
-        assert_eq!(total_size, Some("396.61KiB".to_string()));
+    fn download_progress_keeps_video_and_audio_updates_separate() {
+        let streams = serde_json::from_str(r#"[
+            {"format_id":"136","filesize":950},
+            {"format_id":"140","filesize_approx":50}
+        ]"#).unwrap();
+        let mut progress = DownloadProgress { streams, ..Default::default() };
+        let report = |progress: &mut DownloadProgress, line| {
+            let (transfer, metadata) = parse_transfer(line).unwrap();
+            progress.update(&transfer, metadata.format_id.as_deref()).percent.unwrap()
+        };
 
-        let line_na = "SZ_PROGRESS:100.0%|NA|3.14MiB/s|NA|Big Buck Bunny Trailer|33";
-        let parsed_na = parse_progress_line(line_na);
-        assert!(parsed_na.is_some());
-        let (p_na, eta_na, speed_na, size_na) = parsed_na.unwrap();
-        assert!((p_na - 100.0).abs() < 1e-6);
-        assert_eq!(eta_na, None);
-        assert_eq!(speed_na, Some("3.14MiB/s".to_string()));
-        assert_eq!(size_na, None);
+        // Audio can finish while the much larger video stream is still downloading.
+        assert!((report(&mut progress, r#"SZ_PROGRESS:{"status":"finished"}|{"format_id":"140"}"#) - 4.9).abs() < 1e-6);
+        assert!((report(&mut progress, r#"SZ_PROGRESS:{"status":"downloading","downloaded_bytes":475,"total_bytes":950}|{"format_id":"136"}"#) - 51.45).abs() < 1e-6);
+        assert_eq!(report(&mut progress, r#"SZ_PROGRESS:{"status":"finished"}|{"format_id":"136"}"#), 98.0);
     }
 
     #[test]
-    fn test_multi_stream_formats_regex() {
-        let line1 = "[info] 5xAgp6i9lUQ: Downloading 1 format(s): 136+140";
-        let caps1 = FORMATS_RE.captures(line1);
-        assert!(caps1.is_some());
-        assert!(caps1.unwrap().get(1).unwrap().as_str().contains('+'));
+    fn download_eta_accounts_for_the_next_stream_when_its_size_is_known() {
+        let streams = serde_json::from_str(r#"[
+            {"format_id":"video","filesize":1000},
+            {"format_id":"audio","filesize_approx":400}
+        ]"#).unwrap();
+        let mut progress = DownloadProgress { streams, ..Default::default() };
+        let result = |progress: &mut DownloadProgress, line| {
+            let (transfer, metadata) = parse_transfer(line).unwrap();
+            progress.update(&transfer, metadata.format_id.as_deref())
+        };
+        let video = result(&mut progress, r#"SZ_PROGRESS:{"status":"downloading","eta":5,"speed":100,"_eta_str":"00:05"}|{"format_id":"video"}"#);
+        assert_eq!(video.eta.as_deref(), Some("00:09"));
+        assert!(!video.eta_for_current_stream);
 
-        let line2 = "[info] 2296666004: Downloading 1 format(s): hls_aac_160k";
-        let caps2 = FORMATS_RE.captures(line2);
-        assert!(caps2.is_some());
-        assert!(!caps2.unwrap().get(1).unwrap().as_str().contains('+'));
+        assert_eq!(result(&mut progress, r#"SZ_PROGRESS:{"status":"finished"}|{"format_id":"video"}"#).eta, None);
+        let audio = result(&mut progress, r#"SZ_PROGRESS:{"status":"downloading","downloaded_bytes":100,"total_bytes":400,"speed":100}|{"format_id":"audio"}"#);
+        assert_eq!(audio.eta.as_deref(), Some("00:03"));
+        assert!(!audio.eta_for_current_stream);
+    }
+
+    #[test]
+    fn download_eta_shows_the_current_stream_when_the_other_size_is_unknown() {
+        let streams = serde_json::from_str(r#"[
+            {"format_id":"1032"},
+            {"format_id":"audio_mp4a-Unknown"}
+        ]"#).unwrap();
+        let mut progress = DownloadProgress { streams, ..Default::default() };
+        let line = r#"SZ_PROGRESS:{"status":"downloading","downloaded_bytes":1488454,"fragment_index":3,"fragment_count":2160,"eta":642.6640965960173,"speed":1239944.5333089302,"_eta_str":"10:42"}|{"format_id":"1032"}"#;
+        let (transfer, metadata) = parse_transfer(line).unwrap();
+        let video = progress.update(&transfer, metadata.format_id.as_deref());
+        assert_eq!(video.eta.as_deref(), Some("10:42"));
+        assert!(video.eta_for_current_stream);
+
+        let (finished, _) = parse_transfer(r#"SZ_PROGRESS:{"status":"finished"}|{}"#).unwrap();
+        progress.update(&finished, Some("1032"));
+        let audio = progress.update(&transfer, Some("audio_mp4a-Unknown"));
+        assert_eq!(audio.eta.as_deref(), Some("10:42"));
+        assert!(!audio.eta_for_current_stream);
     }
 
     #[test]
@@ -2311,6 +2457,13 @@ mod tests {
         let (is_net_ext, class_ext) = classify_error_message("Unable to extract yt initial data");
         assert!(!is_net_ext);
         assert!(class_ext.unwrap().contains("экстрактора"));
+
+        let (_, format_error) = classify_error_message("Requested format is not available");
+        assert!(format_error.unwrap().contains("Best Quality (Auto)"));
+
+        let (is_net_login, login_error) = classify_error_message("The web client only works when logged-in");
+        assert!(!is_net_login);
+        assert!(login_error.unwrap().contains("вход в аккаунт"));
     }
 
     #[test]
@@ -2348,6 +2501,10 @@ mod tests {
 
         let glued_http = "https://soundcloud.com/trackhttp://soundcloud.com/track";
         assert_eq!(sanitize_url_input(glued_http), "https://soundcloud.com/track");
+
+        let embed = "https://player.example/видео?source=https://cdn.example/stream.m3u8&sig=x@y";
+        assert_eq!(sanitize_url_input(embed), embed);
+        assert_eq!(extract_host_from_url(embed).as_deref(), Some("player.example"));
     }
 
     #[test]
@@ -2455,7 +2612,7 @@ mod tests {
         assert!(args_proxy.contains(&"-x".to_string()));
         assert!(args_proxy.contains(&"--audio-format".to_string()));
         assert!(args_proxy.contains(&"mp3".to_string()));
-        assert!(args_proxy.windows(2).any(|args| args == ["-f", "bestaudio/best"]));
+        assert!(args_proxy.windows(2).any(|args| args == ["-f", AUDIO_QUALITY_AUTO]));
     }
 }
 

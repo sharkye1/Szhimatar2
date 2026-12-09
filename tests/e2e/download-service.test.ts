@@ -45,9 +45,18 @@ describe('DownloadService lifecycle', () => {
     emit('download-progress', { job_id: id, progress_percent: 45, speed: '2MiB/s' });
     const after = service.getQueue();
     expect(after[0]).not.toBe(before[0]);
-    expect(before[0].progress).toBe(0);
+    expect(before[0].progress).toBeNull();
     expect(after[0].progress).toBe(45);
     expect(after[1]).toBe(before[1]);
+  });
+
+  it('uses the latest progress and clears stale transfer estimates', async () => {
+    const { service, id } = await start();
+    emit('download-progress', { job_id: id, progress_percent: 87.1, eta: '00:32', total_size: '115 MiB' });
+    emit('download-progress', { job_id: id, progress_percent: 12, speed: '2MiB/s' });
+    expect(service.getQueue()[0]).toMatchObject({ progress: 12, eta: null, totalSize: null, speed: '2MiB/s' });
+    emit('download-progress', { job_id: id, progress_percent: null });
+    expect(service.getQueue()[0]).toMatchObject({ progress: null, speed: null });
   });
 
   it('does not report a refused stop as successful', async () => {
@@ -55,6 +64,17 @@ describe('DownloadService lifecycle', () => {
     transport.invoke.mockResolvedValueOnce(false);
     expect(await service.stopDownload(id)).toBe(false);
     expect(service.getQueue()[0].status).toBe('downloading');
+  });
+
+  it('distinguishes a current-stream ETA from an estimate for the whole download', async () => {
+    const { service, id } = await start();
+    emit('download-progress', {
+      job_id: id, progress_percent: 41.2, eta: '01:36', eta_for_current_stream: true,
+    });
+    expect(service.getQueue()[0]).toMatchObject({ eta: '01:36', etaForCurrentStream: true });
+
+    emit('download-progress', { job_id: id, progress_percent: 71, eta: '00:32' });
+    expect(service.getQueue()[0]).toMatchObject({ eta: '00:32', etaForCurrentStream: false });
   });
 
   it('waits for backend confirmation and ignores progress after stopping', async () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import RenderService, { RenderJob } from '../../src/services/RenderService';
 
 describe('RenderService Completion and Status Immutability', () => {
@@ -154,7 +154,53 @@ describe('RenderService Completion and Status Immutability', () => {
     // Verify listener was NOT called with the stale 99.7% progress
     expect(progressCallbackFired).toBe(false);
 
+    (RenderService as any).handleProgressUpdate({
+      job_id: jobId,
+      progress_percent: 99.7,
+    });
+    expect(completedJob.progress).toBe(100);
+
     unsubscribe();
     jobsMap.delete(jobId);
+  });
+
+  it('updates the affected row without notifying queue listeners on progress ticks', () => {
+    vi.useFakeTimers();
+    const jobsMap = (RenderService as any).jobs as Map<string, RenderJob>;
+    const jobId = 'test-job-progress-only';
+    jobsMap.set(jobId, {
+      id: jobId,
+      status: 'processing',
+      progress: 0,
+    } as RenderJob);
+    const rowListener = vi.fn();
+    const queueListener = vi.fn();
+    const unsubscribeRow = RenderService.subscribeJobProgress(jobId, rowListener);
+    const unsubscribeQueue = RenderService.subscribe(queueListener);
+    rowListener.mockClear();
+
+    try {
+      (RenderService as any).handleProgressUpdate({
+        job_id: jobId,
+        frame: 120,
+        fps: 30,
+        bitrate: '1200kbits/s',
+        total_size: '614400',
+        time_seconds: 4,
+        speed: 2,
+        progress_percent: 40,
+        eta_seconds: 3,
+      });
+      vi.advanceTimersByTime(80);
+
+      expect(rowListener).toHaveBeenCalledTimes(1);
+      expect(rowListener).toHaveBeenCalledWith(expect.objectContaining({ jobId, progress: 40, fps: 30 }));
+      expect(queueListener).not.toHaveBeenCalled();
+    } finally {
+      unsubscribeRow();
+      unsubscribeQueue();
+      jobsMap.delete(jobId);
+      vi.useRealTimers();
+    }
   });
 });

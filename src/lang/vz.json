@@ -542,6 +542,7 @@
     "vpnProxyWarningMessage": "🚨 Обнаружен активный proxy/VPN! Лучше отключить его, чтобы приложение работало стабильнее и без сетевых ошибок."
   },
   "download": {
+    "currentStreamEta": "ETA дорожки",
     "rangeToggle": "Взорвать отрезок",
     "rangeStart": "С",
     "rangeEnd": "До",

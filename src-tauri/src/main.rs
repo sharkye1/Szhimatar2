@@ -1474,69 +1474,17 @@ pub struct RenderResult {
     pub output_path: String,
 }
 
-/// Zero-allocation helper: extract value after `key=` ignoring leading whitespace
-#[inline]
-fn extract_kv_value<'a>(line: &'a str, key: &str) -> Option<&'a str> {
-    let key_pos = line.find(key)?;
-    let after_key = &line[key_pos + key.len()..];
-    let trimmed = after_key.trim_start();
-    let val_end = trimmed
-        .find(|c: char| c.is_whitespace())
-        .unwrap_or(trimmed.len());
-    let val = &trimmed[..val_end];
-    if val.is_empty() {
-        None
-    } else {
-        Some(val)
-    }
-}
-
 /// Parse timestamp formatted as "HH:MM:SS.ss" or "MM:SS.ss" or "SS.ss" into seconds without regex
 fn parse_time_to_seconds(time_str: &str) -> Option<f64> {
-    let parts: Vec<&str> = time_str.split(':').collect();
-    match parts.len() {
-        3 => {
-            let h: f64 = parts[0].parse().ok()?;
-            let m: f64 = parts[1].parse().ok()?;
-            let s: f64 = parts[2].parse().ok()?;
-            Some(h * 3600.0 + m * 60.0 + s)
-        }
-        2 => {
-            let m: f64 = parts[0].parse().ok()?;
-            let s: f64 = parts[1].parse().ok()?;
-            Some(m * 60.0 + s)
-        }
-        1 => parts[0].parse().ok(),
-        _ => None,
-    }
-}
-
-/// Fast zero-allocation parser for FFmpeg progress line
-pub fn parse_ffmpeg_progress_line(line: &str) -> Option<(u64, f64, String, String, f64, f64)> {
-    let frame_str = extract_kv_value(line, "frame=")?;
-    let frame = frame_str.parse::<u64>().ok()?;
-
-    let fps = extract_kv_value(line, "fps=")
-        .and_then(|s| s.parse::<f64>().ok())
-        .unwrap_or(0.0);
-
-    let size = extract_kv_value(line, "size=")
-        .unwrap_or_default()
-        .to_string();
-
-    let bitrate = extract_kv_value(line, "bitrate=")
-        .unwrap_or_default()
-        .to_string();
-
-    let speed = extract_kv_value(line, "speed=")
-        .and_then(|s| s.trim_end_matches('x').parse::<f64>().ok())
-        .unwrap_or(0.0);
-
-    let time_seconds = extract_kv_value(line, "time=")
-        .and_then(parse_time_to_seconds)
-        .unwrap_or(0.0);
-
-    Some((frame, fps, size, bitrate, time_seconds, speed))
+    let (sign, timestamp) = match time_str.strip_prefix('-') {
+        Some(timestamp) => (-1.0, timestamp),
+        None => (1.0, time_str),
+    };
+    let mut parts = timestamp.rsplit(':');
+    let seconds: f64 = parts.next()?.parse().ok()?;
+    let minutes: f64 = parts.next().unwrap_or("0").parse().ok()?;
+    let hours: f64 = parts.next().unwrap_or("0").parse().ok()?;
+    (parts.next().is_none()).then_some(sign * (hours * 3600.0 + minutes * 60.0 + seconds))
 }
 
 /// Separates input-level arguments (-ss, -t, -to, -hwaccel, -hwaccel_device) from output arguments.
@@ -1641,7 +1589,7 @@ async fn run_ffmpeg_render(window: tauri::Window, job: RenderJob) -> Result<Rend
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    cmd.arg("-y");
+    cmd.args(["-y", "-nostats", "-loglevel", "warning"]);
     if !input_args.is_empty() {
         cmd.args(&input_args);
     }
@@ -1682,11 +1630,9 @@ async fn run_ffmpeg_render(window: tauri::Window, job: RenderJob) -> Result<Rend
     let stderr = child.stderr.take().ok_or("Failed to capture stderr")?;
 
     let job_id_stdout = job.job_id.clone();
-    let job_id_stderr = job.job_id.clone();
     let job_id_final = job.job_id.clone();
     let duration = job.duration_seconds;
     let window_stdout = window.clone();
-    let window_stderr = window.clone();
     let window_final = window.clone();
 
     // Async task to read progress from stdout (pipe:1)
@@ -1715,24 +1661,30 @@ async fn run_ffmpeg_render(window: tauri::Window, job: RenderJob) -> Result<Rend
                 current_bitrate = line.trim_start_matches("bitrate=").to_string();
             } else if line.starts_with("total_size=") {
                 current_size = line.trim_start_matches("total_size=").to_string();
-            } else if line.starts_with("out_time_ms=") {
-                if let Ok(val) = line.trim_start_matches("out_time_ms=").parse::<f64>() {
+            } else if let Some(time) = line.strip_prefix("out_time=") {
+                if let Some(seconds) = parse_time_to_seconds(time) {
+                    current_time = seconds;
+                }
+            } else if let Some(time) = line
+                .strip_prefix("out_time_us=")
+                .or_else(|| line.strip_prefix("out_time_ms="))
+            {
+                if let Ok(val) = time.parse::<f64>() {
                     current_time = val / 1_000_000.0;
                 }
-            } else if line.starts_with("speed=") {
-                let speed_str = line.trim_start_matches("speed=").trim_end_matches('x');
-                if let Ok(val) = speed_str.parse::<f64>() {
+            } else if let Some(speed) = line.strip_prefix("speed=") {
+                if let Ok(val) = speed.trim().trim_end_matches('x').parse::<f64>() {
                     current_speed = val;
                 }
             } else if line.starts_with("progress=") {
                 let progress_percent = if duration > 0.0 {
-                    (current_time / duration * 100.0).min(100.0)
+                    (current_time / duration * 100.0).clamp(0.0, 100.0)
                 } else {
                     0.0
                 };
 
                 let eta_seconds = if current_speed > 0.0 && duration > 0.0 {
-                    (duration - current_time) / current_speed
+                    (duration - current_time).max(0.0) / current_speed
                 } else {
                     0.0
                 };
@@ -1754,52 +1706,26 @@ async fn run_ffmpeg_render(window: tauri::Window, job: RenderJob) -> Result<Rend
         }
     });
 
-    // Async task to read stderr for backup progress and errors
+    // Keep recent diagnostics for failed renders.
     let stderr_handle = tokio::spawn(async move {
+        use std::collections::VecDeque;
         use tokio::io::AsyncBufReadExt;
+        const DIAGNOSTIC_LIMIT: usize = 16;
         let reader = tokio::io::BufReader::new(stderr);
         let mut lines = reader.lines();
-        let mut errors = Vec::new();
+        let mut diagnostics = VecDeque::with_capacity(DIAGNOSTIC_LIMIT);
 
         while let Ok(Some(line)) = lines.next_line().await {
-            if line.contains("frame=") && line.contains("time=") {
-                if let Some((frame, fps, size, bitrate, time, speed)) =
-                    parse_ffmpeg_progress_line(&line)
-                {
-                    let progress_percent = if duration > 0.0 {
-                        (time / duration * 100.0).min(100.0)
-                    } else {
-                        0.0
-                    };
-
-                    let eta_seconds = if speed > 0.0 && duration > 0.0 {
-                        (duration - time) / speed
-                    } else {
-                        0.0
-                    };
-
-                    let progress = RenderProgress {
-                        job_id: job_id_stderr.clone(),
-                        frame,
-                        fps,
-                        bitrate,
-                        total_size: size,
-                        time_seconds: time,
-                        speed,
-                        progress_percent,
-                        eta_seconds,
-                    };
-
-                    let _ = window_stderr.emit("render-progress", &progress);
-                }
+            if line.trim().is_empty() {
+                continue;
             }
-
-            if line.contains("Error") || line.contains("error") || line.contains("Invalid") {
-                errors.push(line);
+            if diagnostics.len() == DIAGNOSTIC_LIMIT {
+                diagnostics.pop_front();
             }
+            diagnostics.push_back(line);
         }
 
-        errors
+        diagnostics
     });
 
     // Wait for process to complete or cancellation
@@ -1813,7 +1739,7 @@ async fn run_ffmpeg_render(window: tauri::Window, job: RenderJob) -> Result<Rend
     };
 
     let _ = stdout_handle.await;
-    let errors = stderr_handle.await.unwrap_or_default();
+    let mut diagnostics = stderr_handle.await.unwrap_or_default();
 
     // Check if stopped by user
     let was_stopped = was_cancelled || {
@@ -1877,10 +1803,10 @@ async fn run_ffmpeg_render(window: tauri::Window, job: RenderJob) -> Result<Rend
         })
     } else {
         let exit_code = status_res.and_then(|r| r.ok()).and_then(|s| s.code());
-        let error_msg = if errors.is_empty() {
+        let error_msg = if diagnostics.is_empty() {
             format!("FFmpeg exited with code: {:?}", exit_code)
         } else {
-            errors.join("\n")
+            diagnostics.make_contiguous().join("\n")
         };
 
         let _ = window_final.emit(
@@ -1968,58 +1894,80 @@ fn stop_all_renders(window: tauri::Window) -> Result<(), String> {
 #[tauri::command]
 async fn get_video_duration(input_path: String) -> Result<f64, String> {
     let config = load_ffmpeg_config();
+    probe_video_duration(&config.ffprobe_path, &input_path).await
+}
 
-    if config.ffprobe_path.is_empty() {
+async fn probe_video_duration(ffprobe_path: &str, input_path: &str) -> Result<f64, String> {
+    if ffprobe_path.trim().is_empty() {
         return Err("FFprobe path not configured".to_string());
     }
 
+    let mut command = tokio::process::Command::new(ffprobe_path);
     #[cfg(target_os = "windows")]
-    let output = {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x08000000;
-        Command::new(&config.ffprobe_path)
-            .creation_flags(CREATE_NO_WINDOW)
-            .args([
-                "-v",
-                "quiet",
-                "-print_format",
-                "json",
-                "-show_format",
-                &input_path,
-            ])
-            .output()
-            .map_err(|e| format!("Failed to run FFprobe: {}", e))?
-    };
-
-    #[cfg(not(target_os = "windows"))]
-    let output = Command::new(&config.ffprobe_path)
+    command.creation_flags(0x08000000);
+    let output = command
+        .kill_on_drop(true)
         .args([
             "-v",
             "quiet",
-            "-print_format",
+            "-show_entries",
+            "format=duration",
+            "-of",
             "json",
-            "-show_format",
-            &input_path,
+            input_path,
         ])
         .output()
+        .await
         .map_err(|e| format!("Failed to run FFprobe: {}", e))?;
 
     if !output.status.success() {
         return Err("FFprobe failed to analyze file".to_string());
     }
 
-    let json_str = String::from_utf8(output.stdout)
-        .map_err(|e| format!("Failed to parse FFprobe output: {}", e))?;
-
-    let json: serde_json::Value =
-        serde_json::from_str(&json_str).map_err(|e| format!("Failed to parse JSON: {}", e))?;
+    let json: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .map_err(|e| format!("Failed to parse JSON: {}", e))?;
 
     let duration = json["format"]["duration"]
         .as_str()
         .and_then(|s| s.parse::<f64>().ok())
+        .filter(|duration| duration.is_finite() && *duration > 0.0)
         .unwrap_or(0.0);
 
     Ok(duration)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RenderInputMetadata {
+    duration_seconds: f64,
+    input_size_bytes: u64,
+}
+
+#[tauri::command]
+async fn get_render_input_metadata(input_paths: Vec<String>) -> Vec<RenderInputMetadata> {
+    use futures_util::{stream, StreamExt};
+
+    const MAX_CONCURRENT_PROBES: usize = 3;
+    static PROBES: tokio::sync::Semaphore =
+        tokio::sync::Semaphore::const_new(MAX_CONCURRENT_PROBES);
+
+    let config = load_ffmpeg_config();
+    let ffprobe_path = config.ffprobe_path.as_str();
+    stream::iter(input_paths)
+        .map(|input_path| async move {
+            let _permit = PROBES.acquire().await.expect("import semaphore stays open");
+            let (duration, file) = tokio::join!(
+                probe_video_duration(ffprobe_path, &input_path),
+                tokio::fs::metadata(&input_path)
+            );
+            RenderInputMetadata {
+                duration_seconds: duration.unwrap_or_default(),
+                input_size_bytes: file.map(|metadata| metadata.len()).unwrap_or_default(),
+            }
+        })
+        .buffered(MAX_CONCURRENT_PROBES)
+        .collect()
+        .await
 }
 
 /// Read frame rates from the first video stream, excluding attached cover images.
@@ -2897,6 +2845,7 @@ fn main() {
             stop_ffmpeg_render,
             stop_all_renders,
             get_video_duration,
+            get_render_input_metadata,
             get_file_size_bytes,
             write_render_log,
             // Statistics commands
@@ -2942,67 +2891,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_extract_kv_value() {
-        let line = "frame=  123 fps= 59.8 q=28.0 size=    2048kB time=00:01:23.45 bitrate=1523.4kbits/s speed=2.14x";
-        assert_eq!(extract_kv_value(line, "frame="), Some("123"));
-        assert_eq!(extract_kv_value(line, "fps="), Some("59.8"));
-        assert_eq!(extract_kv_value(line, "q="), Some("28.0"));
-        assert_eq!(extract_kv_value(line, "size="), Some("2048kB"));
-        assert_eq!(extract_kv_value(line, "time="), Some("00:01:23.45"));
-        assert_eq!(extract_kv_value(line, "bitrate="), Some("1523.4kbits/s"));
-        assert_eq!(extract_kv_value(line, "speed="), Some("2.14x"));
-        assert_eq!(extract_kv_value(line, "missing="), None);
-    }
-
-    #[test]
     fn test_parse_time_to_seconds() {
         assert_eq!(parse_time_to_seconds("00:00:05.50"), Some(5.50));
         assert_eq!(parse_time_to_seconds("00:01:23.45"), Some(83.45));
         assert_eq!(parse_time_to_seconds("01:00:00.00"), Some(3600.0));
         assert_eq!(parse_time_to_seconds("01:30:15.50"), Some(5415.50));
+        assert_eq!(parse_time_to_seconds("-00:00:00.066667"), Some(-0.066667));
         assert_eq!(parse_time_to_seconds("invalid"), None);
-    }
-
-    #[test]
-    fn test_parse_ffmpeg_progress_line_standard() {
-        let line = "frame=  1245 fps=59.8 q=28.0 size=    2048kB time=00:01:23.45 bitrate=1523.4kbits/s speed=2.14x";
-        let parsed = parse_ffmpeg_progress_line(line);
-        assert!(parsed.is_some());
-        let (frame, fps, size, bitrate, time, speed) = parsed.unwrap();
-        assert_eq!(frame, 1245);
-        assert!((fps - 59.8).abs() < 1e-4);
-        assert_eq!(size, "2048kB");
-        assert_eq!(bitrate, "1523.4kbits/s");
-        assert!((time - 83.45).abs() < 1e-4);
-        assert!((speed - 2.14).abs() < 1e-4);
-    }
-
-    #[test]
-    fn test_parse_ffmpeg_progress_line_zero_and_na() {
-        let line = "frame=     0 fps= 0.0 q= 0.0 size=       0kB time=00:00:00.00 bitrate=   0.0kbits/s speed=N/Ax";
-        let parsed = parse_ffmpeg_progress_line(line);
-        assert!(parsed.is_some());
-        let (frame, fps, size, bitrate, time, speed) = parsed.unwrap();
-        assert_eq!(frame, 0);
-        assert_eq!(fps, 0.0);
-        assert_eq!(size, "0kB");
-        assert_eq!(bitrate, "0.0kbits/s");
-        assert_eq!(time, 0.0);
-        assert_eq!(speed, 0.0);
-    }
-
-    #[test]
-    fn test_parse_ffmpeg_progress_line_compact() {
-        let line = "frame=100 fps=30.0 size=512kB time=00:00:03.33 bitrate=1258.9kbits/s speed=1.0x";
-        let parsed = parse_ffmpeg_progress_line(line);
-        assert!(parsed.is_some());
-        let (frame, fps, size, bitrate, time, speed) = parsed.unwrap();
-        assert_eq!(frame, 100);
-        assert!((fps - 30.0).abs() < 1e-4);
-        assert_eq!(size, "512kB");
-        assert_eq!(bitrate, "1258.9kbits/s");
-        assert!((time - 3.33).abs() < 1e-4);
-        assert!((speed - 1.0).abs() < 1e-4);
     }
 
     #[test]

@@ -446,12 +446,14 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
       {/* Progress section while downloading */}
       {item.status === 'downloading' && (
         <div className="progress-section" style={{ marginTop: '8px', width: '100%' }}>
-          <div className="progress-bar" style={{ background: theme.colors.border, height: '8px', borderRadius: '4px' }}>
+          <div className="progress-bar" role="progressbar" aria-label={t('download.status.downloading')}
+            aria-valuenow={item.progress ?? undefined}
+            style={{ background: theme.colors.border, height: '8px', borderRadius: '4px' }}>
             <div
-              className="progress-fill"
+              className={item.progress === null ? 'progress-fill is-indeterminate' : 'progress-fill'}
               data-progress-tone="active"
               style={{
-                width: `${item.progress}%`,
+                width: item.progress === null ? undefined : `${item.progress}%`,
                 background: activeColor,
                 height: '100%',
                 borderRadius: '4px',
@@ -469,12 +471,14 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
               marginTop: '4px',
             }}
           >
-            <span>{item.progress.toFixed(1)}%</span>
+            <span>{item.progress === null ? '—' : `${item.progress.toFixed(1)}%`}</span>
             <div style={{ display: 'flex', gap: '12px' }}>
               {item.totalSize && (
                 <span style={{ fontFamily: 'monospace' }}>{item.totalSize}</span>
               )}
-              <span>ETA: {item.eta || '--:--'}</span>
+              <span>
+                {(item.eta && item.etaForCurrentStream && t('download.currentStreamEta')) || 'ETA'}: {item.eta || '--:--'}
+              </span>
               {item.speed && <span>{item.speed}</span>}
             </div>
           </div>
