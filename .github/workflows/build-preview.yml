@@ -1,0 +1,18 @@
+name: Build preview
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      source_ref: ${{ github.sha }}
+
+  macos:
+    uses: ./.github/workflows/build-mac.yml
+    with:
+      source_ref: ${{ github.sha }}

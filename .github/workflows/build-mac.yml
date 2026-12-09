@@ -32,6 +32,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: rustup target add aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          key: macos-15-aarch64-release
+          cache-bin: false
       - run: npm ci
       - name: Build Tauri application
         run: npm run tauri -- build --ci --target aarch64-apple-darwin -- --locked

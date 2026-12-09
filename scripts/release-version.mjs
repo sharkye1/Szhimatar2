@@ -160,6 +160,7 @@ function main() {
     const version = validateVersions();
     const event = process.env.GITHUB_EVENT_NAME;
     let release = false;
+    let preview = false;
     if (event === 'workflow_dispatch') {
       release = true;
     } else if (event === 'push' || event === 'pull_request') {
@@ -169,10 +170,11 @@ function main() {
       const comparison = compareVersions(version, previous);
       if (comparison < 0) throw new Error(`Version decreased from ${previous} to ${version}`);
       release = event === 'push' && comparison > 0;
+      preview = event === 'pull_request' && comparison > 0;
       console.log(`Previous version: ${previous}; current version: ${version}`);
     }
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nrelease=${release}\ncommit=${commit}\n`);
+    appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nrelease=${release}\npreview=${preview}\ncommit=${commit}\n`);
   } else if (command === 'manifest') {
     const [version, repository, directory, notesFile] = args;
     writeReleaseAssets(version, repository, directory, readFileSync(notesFile, 'utf8'), process.env.SZHIMATAR_UPDATE_PRIVATE_KEY);
