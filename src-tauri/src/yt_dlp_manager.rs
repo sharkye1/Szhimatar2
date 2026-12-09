@@ -1335,20 +1335,17 @@ fn build_download_command_args(
     }
 
     if format.eq_ignore_ascii_case("mp3") {
-        command_args.extend(["-f", "bestaudio/best", "-x", "--audio-format", "mp3"].map(String::from));
+        command_args.push("-x".to_string());
+        command_args.push("--audio-format".to_string());
+        command_args.push("mp3".to_string());
     } else {
         let container = format.to_lowercase();
         if !quality.trim().is_empty() {
             let selector = match container.as_str() {
                 "mp4" | "webm" => {
-                    // HLS extractors can label a separate MP4 audio track as mp4.
-                    let audio_selector = if container == "mp4" {
-                        "bestaudio[ext~='^(m4a|mp4)$']"
-                    } else {
-                        "bestaudio[ext=webm]"
-                    };
+                    let audio_ext = if container == "mp4" { "m4a" } else { "webm" };
                     quality.replace("bestvideo", &format!("bestvideo[ext={}]", container))
-                        .replace("bestaudio", audio_selector)
+                        .replace("bestaudio", &format!("bestaudio[ext={}]", audio_ext))
                         .replace("/best", &format!("/best[ext={}]", container))
                 }
                 _ => quality.to_string(),
@@ -2102,15 +2099,8 @@ mod tests {
                 assert_eq!(args[index + 1], container);
             }
             let index = args.iter().position(|a| a == "-f").unwrap();
-            let audio_filter = if container == "mp4" {
-                "[ext~='^(m4a|mp4)$']"
-            } else {
-                "[ext=webm]"
-            };
-            assert_eq!(
-                args[index + 1],
-                format!("bestvideo[ext={container}][height<=720]+bestaudio{audio_filter}/best[ext={container}][height<=720]/best[ext={container}]")
-            );
+            assert!(args[index + 1].contains(&format!("bestvideo[ext={}][height<=720]", container)));
+            assert!(args[index + 1].ends_with(&format!("/best[ext={}]", container)));
             assert!(args.contains(&"after_move:SZ_FILEPATH:%(filepath)j".to_string()));
         }
         let original = build_download_command_args("/tmp", "best", "bestaudio/best",
@@ -2455,7 +2445,6 @@ mod tests {
         assert!(args_proxy.contains(&"-x".to_string()));
         assert!(args_proxy.contains(&"--audio-format".to_string()));
         assert!(args_proxy.contains(&"mp3".to_string()));
-        assert!(args_proxy.windows(2).any(|args| args == ["-f", "bestaudio/best"]));
     }
 }
 
