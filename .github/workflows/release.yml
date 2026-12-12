@@ -169,14 +169,14 @@ jobs:
           [[ "$TESTS" == success && ( "$EXPECT_PREVIEW" != true || "$PREVIEW" == success ) ]]
 
   build:
-    needs: [prepare, checks, macos-checks]
+    needs: [prepare, windows-tests, macos-tests]
     if: needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/build-windows.yml
     with:
       source_ref: ${{ needs.prepare.outputs.commit }}
 
   build-macos:
-    needs: [prepare, checks, macos-checks]
+    needs: [prepare, windows-tests, macos-tests]
     if: needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/build-mac.yml
     with:
