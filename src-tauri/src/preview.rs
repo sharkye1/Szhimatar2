@@ -3,7 +3,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::process::Command;
 
 struct PreviewDirectory {
@@ -67,7 +67,6 @@ async fn run_preview_command(mut command: Command) -> Result<Vec<u8>, String> {
 }
 
 enum PreviewFrame {
-    SourceJpeg,
     CompactJpeg,
     ComparisonPng,
 }
@@ -79,23 +78,28 @@ async fn extract_frame(
     frame: PreviewFrame,
 ) -> Result<Vec<u8>, String> {
     let mut command = preview_command(ffmpeg);
+    let compact = matches!(frame, PreviewFrame::CompactJpeg);
+    if compact {
+        command
+            .kill_on_drop(true)
+            .args(["-threads:v", "2", "-filter_threads", "1"]);
+    }
     command
         .args(["-ss", &format!("{time:.3}"), "-i"])
         .arg(input)
         .args(["-map", "0:V:0", "-frames:v", "1", "-f", "image2pipe"]);
     match frame {
         PreviewFrame::CompactJpeg => {
-            command.kill_on_drop(true).args([
+            command.args([
                 "-vf",
-                "scale=480:270:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                "scale=w='min(480,iw)':h='min(270,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
                 "-c:v",
                 "mjpeg",
                 "-q:v",
                 "5",
+                "-threads:v",
+                "1",
             ]);
-        }
-        PreviewFrame::SourceJpeg => {
-            command.args(["-c:v", "mjpeg", "-q:v", "2"]);
         }
         PreviewFrame::ComparisonPng => {
             // PNG has no display-aspect flag that WebViews consistently honor.
@@ -108,7 +112,13 @@ async fn extract_frame(
         }
     }
     command.arg("-");
-    let frame = run_preview_command(command).await?;
+    let frame = if compact {
+        tokio::time::timeout(Duration::from_secs(8), run_preview_command(command))
+            .await
+            .map_err(|_| "Video thumbnail timed out".to_string())??
+    } else {
+        run_preview_command(command).await?
+    };
     if frame.is_empty() {
         return Err(format!("No video frame at {time:.3}s"));
     }
@@ -123,7 +133,7 @@ pub async fn get_preview_frame(input_path: String, time_seconds: f64) -> Result<
         &config.ffmpeg_path,
         Path::new(&input_path),
         time_seconds,
-        PreviewFrame::SourceJpeg,
+        PreviewFrame::CompactJpeg,
     )
     .await?;
     Ok(STANDARD.encode(frame))
@@ -135,12 +145,7 @@ pub async fn get_recent_video_thumbnail(path: PathBuf, version: String) -> Resul
         return Err("Video is no longer ready".to_string());
     }
     let config = load_ffmpeg_config();
-    let frame = tokio::time::timeout(
-        std::time::Duration::from_secs(8),
-        extract_frame(&config.ffmpeg_path, &path, 0.0, PreviewFrame::CompactJpeg),
-    )
-    .await
-    .map_err(|_| "Video thumbnail timed out".to_string())??;
+    let frame = extract_frame(&config.ffmpeg_path, &path, 0.0, PreviewFrame::CompactJpeg).await?;
     Ok(STANDARD.encode(frame))
 }
 

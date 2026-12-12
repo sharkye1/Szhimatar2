@@ -9,8 +9,8 @@ import vzTranslations from '../lang/vz.json';
 import empTranslations from '../lang/emp.json';
 
 type Translations = typeof ruTranslations;
-type TranslationBundle = Omit<Translations, 'recentVideos' | 'watermark'>
-  & Partial<Pick<Translations, 'recentVideos'>>
+type TranslationBundle = Omit<Translations, 'gpuHelp' | 'recentVideos' | 'watermark'>
+  & Partial<Pick<Translations, 'gpuHelp' | 'recentVideos'>>
   & {
     watermark: Partial<Omit<Translations['watermark'], 'positions'>> & {
       positions: Partial<Translations['watermark']['positions']>;
@@ -44,6 +44,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
   const selected = languages[language] || ruTranslations;
   const translations: Translations = {
     ...selected,
+    gpuHelp: selected.gpuHelp ?? enTranslations.gpuHelp,
     recentVideos: selected.recentVideos ?? enTranslations.recentVideos,
     watermark: {
       ...enTranslations.watermark,

@@ -92,7 +92,7 @@ export const VideoGuide: React.FC<VideoGuideProps> = ({
   const embedUrl = getYouTubeEmbedUrl(YOUTUBE_VIDEO_ID);
 
   return (
-    <div className="setting-group" style={{ marginTop: '20px' }}>
+    <div className="setting-group">
       <label>{title}</label>
       <div
         style={{

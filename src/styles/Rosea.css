@@ -137,7 +137,7 @@
   box-shadow: 0 0 0 3px rgba(var(--primary-rgb), .18);
 }
 
-[data-rosea] :is(.empty-state, .queue-list, .setting-group, .stats-modal) {
+[data-rosea] :is(.empty-state, .queue-list, .stats-modal) {
   border-color: var(--color-border);
   border-radius: 10px;
   box-shadow: none;
@@ -225,21 +225,21 @@
   min-width: 0;
 }
 
+[data-rosea] .settings-window {
+  --settings-gutter: clamp(20px, 3.2vw, 46px);
+}
+
 [data-rosea] .settings-header {
   min-height: 78px;
   gap: 22px;
-  padding: 18px clamp(20px, 3.2vw, 46px);
+  padding-block: 18px;
 }
 
 [data-rosea] .settings-header h1 {
   font-size: clamp(24px, 3vw, 34px);
 }
 
-[data-rosea] .settings-content {
-  padding-inline: clamp(20px, 3.2vw, 46px);
-}
-
-[data-rosea] :is(.queue-list, .setting-group, .stats-modal) {
+[data-rosea] :is(.queue-list, .stats-modal) {
   background: var(--color-surface);
 }
 

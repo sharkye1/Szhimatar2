@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useRef, useCallb
 import { invoke } from '@tauri-apps/api/tauri';
 import { isMacOS } from '../utils/platform';
 import { sanitizeRenderMode } from '../services/RenderScheduler';
+import RenderService from '../services/RenderService';
 import { getRandomThemeName } from '../utils/themeUtils';
 import { DEFAULT_RECENT_VIDEOS, type RecentVideoSettings } from '../utils/recentVideos';
 
@@ -53,11 +54,27 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   recentVideos: DEFAULT_RECENT_VIDEOS,
 };
 
+interface GpuCompatibility {
+  available: boolean;
+  ffmpegReady: boolean;
+  diagnostic: string | null;
+}
+
+async function checkGpuCompatibility(): Promise<GpuCompatibility> {
+  try {
+    return await invoke<GpuCompatibility>('check_gpu_compatibility');
+  } catch (error) {
+    return { available: false, ffmpegReady: false, diagnostic: String(error) };
+  }
+}
+
 interface SettingsContextType {
   settings: AppSettings;
   isLoaded: boolean;
   updateSettings: (partial: Partial<AppSettings>, immediate?: boolean) => void;
   flushSettings: () => Promise<void>;
+  gpuCompatibility: GpuCompatibility | null;
+  refreshGpuAvailability: () => Promise<GpuCompatibility>;
   screenAnimation: ScreenAnimationType;
   setScreenAnimation: (animation: ScreenAnimationType) => void;
 }
@@ -71,10 +88,12 @@ interface SettingsProviderProps {
 export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) => {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
+  const [gpuCompatibility, setGpuCompatibility] = useState<GpuCompatibility | null>(null);
   const settingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
   settingsRef.current = settings;
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gpuCheckIdRef = useRef(0);
 
   // Write current in-memory settings to settings.json on disk
   const persistToDisk = useCallback(async (data: AppSettings) => {
@@ -110,12 +129,20 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
 
   // Load settings on app startup
   useEffect(() => {
+    let active = true;
     const loadSettings = async () => {
       try {
-        const raw = await invoke<any>('load_settings');
-        const rawGpuAvailable = !!raw.gpuAvailable;
+        const [raw, compatibility] = await Promise.all([
+          invoke<any>('load_settings').catch((error) => {
+            console.error('[SettingsContext] Failed to load settings:', error);
+            return DEFAULT_APP_SETTINGS;
+          }),
+          checkGpuCompatibility(),
+        ]);
+        if (!active) return;
+        const gpuAvailable = compatibility.available;
         const rawRenderMode = raw.renderMode || DEFAULT_APP_SETTINGS.renderMode;
-        const sanitizedRenderMode = sanitizeRenderMode(rawRenderMode, isMacOS(), rawGpuAvailable);
+        const renderMode = sanitizeRenderMode(rawRenderMode, isMacOS(), gpuAvailable);
 
         const isRandomTheme = !!(raw.randomTheme ?? raw.random_theme ?? DEFAULT_APP_SETTINGS.randomTheme);
         let activeTheme = raw.theme || DEFAULT_APP_SETTINGS.theme;
@@ -138,8 +165,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           glassBlur: raw.glassBlur ?? raw.glass_blur ?? DEFAULT_APP_SETTINGS.glassBlur,
           default_video_codec: raw.default_video_codec || DEFAULT_APP_SETTINGS.default_video_codec,
           default_audio_codec: raw.default_audio_codec || DEFAULT_APP_SETTINGS.default_audio_codec,
-          gpuAvailable: rawGpuAvailable,
-          renderMode: sanitizedRenderMode,
+          gpuAvailable,
+          renderMode,
           screenAnimation: (raw.screenAnimation || raw.screen_animation || DEFAULT_APP_SETTINGS.screenAnimation) as ScreenAnimationType,
           ecoMode: !!(raw.ecoMode ?? raw.eco_mode ?? DEFAULT_APP_SETTINGS.ecoMode),
           proxyMode: (raw.proxyMode || raw.proxy_mode || DEFAULT_APP_SETTINGS.proxyMode) as 'auto' | 'always' | 'disabled',
@@ -150,8 +177,11 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
             folders: raw.recentVideos?.folders ?? DEFAULT_RECENT_VIDEOS.folders,
           },
         };
+        RenderService.setGpuAvailability(gpuAvailable);
+        RenderService.setRenderMode(renderMode);
         settingsRef.current = normalized;
         setSettings(normalized);
+        setGpuCompatibility(compatibility);
         setIsLoaded(true);
 
         if (isRandomTheme && activeTheme !== raw.theme) {
@@ -159,12 +189,13 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         }
       } catch (error) {
         console.error('[SettingsContext] Failed to load settings:', error);
-        setIsLoaded(true);
+        if (active) setIsLoaded(true);
       }
     };
 
     loadSettings();
-  }, []);
+    return () => { active = false; };
+  }, [persistToDisk]);
 
   // Flush any pending debounced changes on unmount or beforeunload
   useEffect(() => {
@@ -221,6 +252,18 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     await persistToDisk(settingsRef.current);
   }, [persistToDisk]);
 
+  const refreshGpuAvailability = useCallback(async () => {
+    const checkId = ++gpuCheckIdRef.current;
+    setGpuCompatibility(null);
+    const result = await checkGpuCompatibility();
+    if (checkId === gpuCheckIdRef.current) {
+      setGpuCompatibility(result);
+      RenderService.setGpuAvailability(result.available);
+      updateSettings({ gpuAvailable: result.available, renderMode: RenderService.getRenderMode() }, true);
+    }
+    return result;
+  }, [updateSettings]);
+
   const setScreenAnimation = useCallback(
     (animation: ScreenAnimationType) => {
       updateSettings({ screenAnimation: animation }, true);
@@ -235,6 +278,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         isLoaded,
         updateSettings,
         flushSettings,
+        gpuCompatibility,
+        refreshGpuAvailability,
         screenAnimation: settings.screenAnimation,
         setScreenAnimation,
       }}

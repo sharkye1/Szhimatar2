@@ -1,5 +1,3 @@
-/* Video Settings Extended Styles - Glassmorphism */
-
 /* Layout container for settings + preview */
 .video-settings-layout {
     display: flex;
@@ -17,7 +15,7 @@
     min-width: 0;
     overflow-y: auto;
     overflow-x: hidden;
-    padding: 16px 20px 40px 20px;
+    padding-bottom: 20px;
     box-sizing: border-box;
 }
 
@@ -25,8 +23,8 @@
 .video-settings-preview {
     width: clamp(300px, 38vw, 440px);
     flex-shrink: 0;
-    padding: 16px;
-    padding-left: 0;
+    padding: 14px var(--settings-gutter) 16px 16px;
+    border-left: 1px solid var(--settings-divider);
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -75,33 +73,17 @@
         order: -1;
         width: 100%;
         height: min(45vh, 360px);
-        padding: 14px 20px 0;
+        padding: 14px var(--settings-gutter);
+        border-left: 0;
+        border-bottom: 1px solid var(--settings-divider);
     }
 }
 
 .video-settings-extended {
+    container: video-settings / inline-size;
     display: flex;
     flex-direction: column;
-    gap: 14px;
     width: 100%;
-    max-width: 680px;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-/* Setting Rows (for side-by-side layouts) */
-.setting-row {
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
-    width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-.setting-row .setting-group,
-.setting-row .flex-1 {
-    flex: 1 1 0%;
     min-width: 0;
     box-sizing: border-box;
 }
@@ -154,47 +136,6 @@
     50% { opacity: 1; }
 }
 
-/* CRF Help Section */
-.help-section {
-    padding: 12px 16px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 10px;
-    margin: 8px 0;
-    font-size: 12px;
-    animation: slideDown 0.3s ease-out;
-    background: rgba(var(--theme-bg-rgb), 0.1);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-}
-
-.help-section h4 {
-    margin: 0 0 8px 0;
-    font-size: 13px;
-    font-weight: 600;
-}
-
-.help-section ul {
-    margin: 0;
-    padding-left: 20px;
-    list-style: disc;
-}
-
-.help-section li {
-    margin: 4px 0;
-    line-height: 1.4;
-}
-
-@keyframes slideDown {
-    from {
-        opacity: 0;
-        transform: translateY(-8px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
-
 /* Help Button */
 .help-btn {
     background: none;
@@ -221,27 +162,7 @@
     margin: 0;
 }
 
-/* Slider with Label */
-.slider-with-label {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-}
-
-.slider-with-label input[type="range"] {
-    flex: 1;
-    cursor: pointer;
-    min-width: 0;
-}
-
 /* Filters Section */
-.filters-section {
-    margin-top: 14px;
-    padding-top: 14px;
-    border-top: 1px solid rgba(255, 255, 255, 0.1);
-}
-
 .filters-section h3 {
     margin: 0 0 10px 0;
     font-size: 14px;
@@ -252,24 +173,20 @@
 .filters-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 10px;
+    gap: 4px 16px;
 }
 
 .filter-checkbox {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 12px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 6px;
+    padding-block: 6px;
     cursor: pointer;
-    transition: all 0.2s ease;
     user-select: none;
 }
 
-.filter-checkbox:hover {
-    border-color: rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.02);
+.filter-checkbox:hover span {
+    color: var(--color-primary);
 }
 
 .filter-checkbox input[type="checkbox"] {
@@ -288,53 +205,6 @@
     font-weight: 500;
 }
 
-/* Setting group base styles */
-.setting-group {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-}
-
-.setting-group label {
-    font-size: 13px;
-    font-weight: 500;
-    opacity: 0.9;
-    margin: 0;
-}
-
-.setting-group input[type="text"],
-.setting-group input[type="number"],
-.setting-group select {
-    width: 100%;
-    min-width: 0;
-    padding: 8px 10px;
-    border-radius: 6px;
-    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.15));
-    background: rgba(var(--theme-bg-rgb), 0.25);
-    color: var(--color-text, inherit);
-    font-size: 13px;
-    font-family: inherit;
-    transition: all 0.2s ease;
-    box-sizing: border-box;
-    text-overflow: ellipsis;
-}
-
-.setting-group select option {
-    background-color: var(--color-surface, #1e1e24);
-    color: var(--color-text, #ffffff);
-    padding: 6px 10px;
-}
-
-.setting-group input[type="range"] {
-    padding: 0;
-    min-height: 6px;
-    width: 100%;
-    box-sizing: border-box;
-}
-
 .preset-description {
     font-size: 11px;
     opacity: 0.7;
@@ -344,18 +214,12 @@
 }
 
 /* ==========================================================================
-   Mode Info Card & Badge
+   Render Mode
    ========================================================================== */
-.mode-info-card {
+.mode-info {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 10px 14px;
-    border-radius: 10px;
-    background: rgba(var(--theme-bg-rgb), 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
-    backdrop-filter: blur(10px);
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
@@ -410,9 +274,19 @@
 /* ==========================================================================
    Segmented Control (Rate Control Mode)
    ========================================================================== */
-.segmented-control {
+.video-choice-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+
+@container video-settings (min-width: 620px) {
+    .video-choice-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+.segmented-control {
     gap: 4px;
     padding: 4px;
     background: rgba(var(--theme-bg-rgb), 0.3);
@@ -423,7 +297,7 @@
 }
 
 .segmented-btn {
-    padding: 7px 8px;
+    padding: 7px 6px;
     border-radius: 6px;
     border: none;
     background: transparent;
@@ -437,10 +311,13 @@
     gap: 6px;
     color: inherit;
     opacity: 0.75;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
     min-width: 0;
+}
+
+.segmented-btn svg {
+    flex-shrink: 0;
 }
 
 .segmented-btn:hover:not(.active) {
@@ -461,10 +338,8 @@
     display: flex;
     align-items: flex-start;
     gap: 10px;
-    padding: 10px 14px;
-    border-radius: 8px;
+    padding-inline: 12px;
     background: rgba(245, 158, 11, 0.12);
-    border: 1px solid rgba(245, 158, 11, 0.3);
     color: #fbbf24;
     font-size: 12px;
     line-height: 1.4;
@@ -484,34 +359,38 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap: 8px;
     width: 100%;
-    padding: 10px 14px;
-    background: rgba(var(--theme-bg-rgb), 0.2);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
+    padding: 8px 0;
+    background: transparent;
+    border: 0;
     font-size: 13px;
     font-weight: 600;
     cursor: pointer;
     color: inherit;
-    transition: all 0.2s ease;
+    text-align: start;
+    transition: color 0.2s ease;
     box-sizing: border-box;
 }
 
 .advanced-toggle-btn:hover {
-    background: rgba(var(--theme-bg-rgb), 0.3);
+    color: var(--color-primary);
 }
 
-.advanced-options-card {
+.advanced-toggle-btn svg {
+    flex-shrink: 0;
+}
+
+.advanced-options {
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 14px;
-    background: rgba(var(--theme-bg-rgb), 0.18);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 8px;
-    margin-top: 6px;
-    width: 100%;
-    box-sizing: border-box;
+    margin-top: 12px;
+}
+
+.advanced-options > .setting-row + .setting-row {
+    padding-top: 12px;
+    border-top: 1px solid var(--settings-divider);
 }
 
 .advanced-field {
@@ -551,18 +430,12 @@
 }
 
 /* ==========================================================================
-   Advanced Settings Help & Guide Card
+   Advanced Settings Help
    ========================================================================== */
-.advanced-help-card {
-    padding: 16px 18px;
-    border: 1px solid rgba(var(--primary-rgb), 0.35);
-    border-radius: 12px;
+.advanced-help {
     margin: 10px 0;
     font-size: 13.5px;
     animation: slideDown 0.25s ease-out;
-    background: rgba(var(--theme-bg-rgb), 0.35);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -575,7 +448,7 @@
     font-weight: 600;
     font-size: 15.5px;
     color: var(--color-primary, #4fc3f7);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    border-bottom: 1px solid var(--settings-divider);
     padding-bottom: 8px;
 }
 
@@ -583,23 +456,17 @@
     font-size: 13.5px;
     line-height: 1.55;
     padding: 10px 14px;
-    border-radius: 8px;
     background: rgba(var(--primary-rgb), 0.12);
-    border: 1px solid rgba(var(--primary-rgb), 0.25);
     color: var(--color-text);
 }
 
 .advanced-help-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+    gap: 16px 24px;
 }
 
 .advanced-help-item {
-    background: rgba(255, 255, 255, 0.035);
-    border: 1px solid rgba(255, 255, 255, 0.07);
-    border-radius: 8px;
-    padding: 12px 14px;
     display: flex;
     flex-direction: column;
     gap: 6px;

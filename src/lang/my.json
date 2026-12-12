@@ -152,6 +152,10 @@
     "toggleConfigure": "Konfigurovati FFmpeg",
     "toggleHide": "Skriti FFmpeg nastavenja",
     "setup": "Nastavenje FFmpeg",
+    "nvencAvailable": "Proverka uspěšna",
+    "nvencCompatibility": "Sovměstnost FFmpeg s NVENC",
+    "nvencFailed": "Proverka ne uspěla",
+    "nvencApiMismatch": "Tuta sborka FFmpeg potrěbuje NVENC API {required}. Instalovany drajver NVIDIA poddrživaje {found}.",
     "found": "Najdeny",
     "notFound": "Ne najdeny",
     "required": "FFmpeg jest trěbny dlja kompresije videa. Poiskajmo jego!",
@@ -542,6 +546,7 @@
     "vpnProxyWarningMessage": "Detected an active proxy/VPN connection. It is recommended to disable it so the app works more reliably and avoids network-related errors."
   },
   "download": {
+    "currentStreamEta": "ETA dorožky",
     "rangeToggle": "Stęgnųti odrězok",
     "rangeStart": "Od",
     "rangeEnd": "Do",

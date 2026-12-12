@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { invoke } from '@tauri-apps/api/tauri';
 import { open } from '@tauri-apps/api/dialog';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useSettings, ScreenAnimationType } from '../contexts/SettingsContext';
 import { FfmpegManager } from '../components/FfmpegManager';
+import { GpuCompatibilityCheck } from '../components/GpuCompatibilityCheck';
 import RenderModeSelector from '../components/RenderModeSelector';
 import { VideoGuide } from '../components/VideoGuide';
 import { APP_VERSION } from '../version';
@@ -19,16 +20,19 @@ import '../styles/SettingsWindow.css';
 
 interface GeneralSettingsProps {
   onBack: () => void;
+  focusGpu?: boolean;
 }
 
-const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
+const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = false }) => {
   const { t, isEmp } = useLanguage();
   const { theme, setTheme, setRandomTheme } = useTheme();
-  const { settings, updateSettings, flushSettings } = useSettings();
-  const { gpuAvailable, renderMode, setRenderMode, setGpuAvailability } = useRenderQueue();
+  const { settings, isLoaded, updateSettings, flushSettings } = useSettings();
+  const { gpuAvailable, renderMode, setRenderMode } = useRenderQueue();
   const isMac = isMacOS();
 
   const [showFfmpegManager, setShowFfmpegManager] = useState(false);
+  const ffmpegSettingsRef = useRef<HTMLDivElement>(null);
+  const gpuSettingsRef = useRef<HTMLDivElement>(null);
   const [showLogsWarning, setShowLogsWarning] = useState(false);
   const [logsPath, setLogsPath] = useState<string>('');
   const [warningTimer, setWarningTimer] = useState<number>(9);
@@ -63,6 +67,21 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
   const handleBack = async () => {
     await flushSettings();
     onBack();
+  };
+
+  useEffect(() => {
+    if (focusGpu && isLoaded) gpuSettingsRef.current?.focus();
+  }, [focusGpu, isLoaded]);
+
+  const handleContinueOnCpu = () => {
+    setRenderMode('cpu');
+    updateSettings({ renderMode: 'cpu' });
+    void handleBack();
+  };
+
+  const handleConfigureFfmpeg = () => {
+    setShowFfmpegManager(true);
+    ffmpegSettingsRef.current?.focus();
   };
 
   const loadLogsPath = async () => {
@@ -175,23 +194,15 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
         <h1>{t('settings.title')}</h1>
       </header>
 
-      <div className="settings-content">
+      <div className="settings-content settings-sections">
         {/* Horizontal layout for theme, language, and screen animation */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '16px',
-            flexWrap: 'wrap',
-            marginBottom: '20px',
-          }}
-        >
-          <div className="setting-group" style={{ flex: '1 1 200px', minWidth: '200px' }}>
+        <div className="setting-row">
+          <div className="setting-group">
             <label htmlFor="app-theme">{t('settings.theme')}</label>
             <select
               id="app-theme"
               value={settings.theme}
               onChange={(e) => setTheme(e.target.value)}
-              style={{ marginBottom: '8px' }}
             >
               <option value="light">{t('settings.themeNames.light')}</option>
               <option value="dark-red">{t('settings.themeNames.darkRed')}</option>
@@ -266,7 +277,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
             </div>
           </div>
 
-          <div className="setting-group" style={{ flex: '1 1 200px', minWidth: '200px' }}>
+          <div className="setting-group">
             <label>{t('settings.language')}</label>
             <select
               value={settings.language}
@@ -282,7 +293,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
             </select>
           </div>
 
-          <div className="setting-group" style={{ flex: '1 1 200px', minWidth: '200px' }}>
+          <div className="setting-group">
             <label>{t('settings.screenAnimation')}</label>
             <select
               value={settings.screenAnimation}
@@ -300,16 +311,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
         <RecentVideoSettings />
 
         {/* Eco Mode toggle */}
-        <div
-          className="setting-group"
-          style={{
-            marginBottom: '20px',
-            padding: '14px 16px',
-            borderRadius: '10px',
-            background: 'rgba(var(--theme-bg-rgb), 0.25)',
-            border: '1px solid rgba(255, 255, 255, 0.08)',
-          }}
-        >
+        <div className="setting-group">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
               <span style={{ fontWeight: 600, fontSize: '14px' }}>{t('settings.ecoMode')}</span>
@@ -358,15 +360,8 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
           </div>
         </div>
 
-        <div
-          style={{
-            display: 'flex',
-            gap: '16px',
-            flexWrap: 'wrap',
-            marginBottom: '20px',
-          }}
-        >
-          <div className="setting-group" style={{ flex: '1 1 260px', minWidth: '260px' }}>
+        <div className="setting-row">
+          <div className="setting-group">
             <label>{t('settings.backgroundSource')}</label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <button
@@ -407,7 +402,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
             </div>
           </div>
 
-          <div className="setting-group" style={{ flex: '2 1 420px', minWidth: '300px' }}>
+          <div className="setting-group" style={{ flex: '2 1 340px' }}>
             <label>{t('settings.backgroundImage')}</label>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input
@@ -453,61 +448,52 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
         </div>
 
         {/* Glass effect controls for the image backdrop */}
-        <div
+        <section
+          className="setting-details"
           style={{
-            display: 'flex',
-            gap: '16px',
-            flexWrap: 'wrap',
-            marginBottom: '20px',
             opacity: settings.use_background_image ? 1 : 0.5,
             pointerEvents: settings.use_background_image ? 'auto' : 'none',
-            background: 'rgba(0,0,0,0.1)',
-            padding: '12px',
-            borderRadius: '8px',
           }}
         >
-          <div style={{ width: '100%' }}>
-            <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', opacity: 0.9 }}>
-              {t('settings.imageEffects')}
-            </h4>
-          </div>
+          <h3 style={{ fontSize: '14px', opacity: 0.9 }}>{t('settings.imageEffects')}</h3>
+          <div className="setting-row">
+            <div className="setting-group">
+              <label>
+                {t('settings.glassOpacity')}{isEmp ? '' : ` (${settings.glassOpacity}%)`}
+              </label>
+              <div className="slider-with-label">
+                <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '0%'}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  value={settings.glassOpacity}
+                  onChange={(e) => updateSettings({ glassOpacity: Number(e.target.value) })}
+                  style={{ accentColor: theme.colors.primary }}
+                />
+                <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '100%'}</span>
+              </div>
+            </div>
 
-          <div className="setting-group" style={{ flex: '1 1 200px' }}>
-            <label style={{ display: 'block', marginBottom: '8px' }}>
-              {t('settings.glassOpacity')}{isEmp ? '' : ` (${settings.glassOpacity}%)`}
-            </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '0%'}</span>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={settings.glassOpacity}
-                onChange={(e) => updateSettings({ glassOpacity: Number(e.target.value) })}
-                style={{ flex: 1, accentColor: theme.colors.primary }}
-              />
-              <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '100%'}</span>
+            <div className="setting-group">
+              <label>
+                {t('settings.glassBlur')}{isEmp ? '' : ` (${settings.glassBlur}px)`}
+              </label>
+              <div className="slider-with-label">
+                <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '0px'}</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="40"
+                  value={settings.glassBlur}
+                  onChange={(e) => updateSettings({ glassBlur: Number(e.target.value) })}
+                  style={{ accentColor: theme.colors.primary }}
+                />
+                <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '40px'}</span>
+              </div>
             </div>
           </div>
-
-          <div className="setting-group" style={{ flex: '1 1 200px' }}>
-            <label style={{ display: 'block', marginBottom: '8px' }}>
-              {t('settings.glassBlur')}{isEmp ? '' : ` (${settings.glassBlur}px)`}
-            </label>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '0px'}</span>
-              <input
-                type="range"
-                min="0"
-                max="40"
-                value={settings.glassBlur}
-                onChange={(e) => updateSettings({ glassBlur: Number(e.target.value) })}
-                style={{ flex: 1, accentColor: theme.colors.primary }}
-              />
-              <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '40px'}</span>
-            </div>
-          </div>
-        </div>
+        </section>
 
         <div className="setting-group">
           <label>{t('settings.outputSuffix')}</label>
@@ -519,7 +505,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
           />
         </div>
 
-        <div className="setting-group">
+        <div className="setting-group" ref={ffmpegSettingsRef} tabIndex={-1} aria-label={t('ffmpeg.configurationLabel')}>
           <label>{t('ffmpeg.configurationLabel')}</label>
           <button
             onClick={() => setShowFfmpegManager(!showFfmpegManager)}
@@ -536,110 +522,32 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
           </button>
         </div>
 
-        {showFfmpegManager && (
-          <div className="setting-group" style={{ marginTop: '20px' }}>
-            <FfmpegManager />
+        {showFfmpegManager && isLoaded && (
+          <div className="setting-group">
+            <FfmpegManager onContinue={handleContinueOnCpu} />
           </div>
         )}
 
-        <div className="setting-group">
-          <label>{[isMac ? t('gpu.labelMac') : t('gpu.label'), t('settings.rendering')].filter(Boolean).join(' / ')}</label>
-          <div style={{ display: 'flex', gap: 16, alignItems: 'center' }}>
-            {/* GPU Check section */}
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-              <button
-                onClick={async () => {
-                  try {
-                    const ffmpegStatus = await invoke<any>('load_ffmpeg_paths');
-                    const hasFfmpeg = !!ffmpegStatus?.ffmpeg_path?.trim();
-                    const hasFfprobe = !!ffmpegStatus?.ffprobe_path?.trim();
-
-                    if (!hasFfmpeg || !hasFfprobe) {
-                      alert(t('gpu.pathsNotConfigured'));
-                      return;
-                    }
-
-                    const available = await invoke<boolean>('check_gpu_compatibility');
-                    setGpuAvailability(!!available);
-                    updateSettings({ gpuAvailable: !!available }, true);
-                    await invoke('write_log', { 
-                      message: isMac 
-                        ? `Apple VideoToolbox available: ${available}` 
-                        : `GPU NVENC available: ${available}` 
-                    });
-                    alert(
-                      available
-                        ? (isMac 
-                            ? t('gpu.compatibleFoundMac') 
-                            : t('gpu.compatibleFound'))
-                        : (isMac 
-                            ? t('gpu.notFoundOrUnavailableMac') 
-                            : t('gpu.notFoundOrUnavailable'))
-                    );
-                  } catch (e) {
-                    console.error('GPU check error', e);
-                    alert(isMac ? (t('gpu.checkErrorMac') || t('gpu.checkError')) : t('gpu.checkError'));
-                  }
-                }}
-                style={{
-                  background: isMac
-                    ? 'linear-gradient(135deg, #ff5e3a 0%, #ff2a6d 35%, #9b51e0 70%, #00c6ff 100%)'
-                    : theme.colors.primary,
-                  color: '#fff',
-                  padding: '8px 16px',
-                  border: isMac ? '1px solid rgba(255, 255, 255, 0.3)' : 'none',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                  boxShadow: isMac ? '0 2px 12px rgba(255, 42, 109, 0.4), 0 0 8px rgba(0, 198, 255, 0.25)' : 'none',
-                  transition: 'all 0.2s ease',
-                }}
-              >
-                {isMac ? t('gpu.checkCompatibilityMac') : t('gpu.checkCompatibility')}
-              </button>
-              <span style={{ color: gpuAvailable ? theme.colors.success : theme.colors.error, fontWeight: 500 }}>
-                {gpuAvailable 
-                  ? (isMac ? t('gpu.availableMac') : t('gpu.available')) 
-                  : (isMac ? t('gpu.unavailableMac') : t('gpu.unavailable'))}
-              </span>
-            </div>
-
-            {/* DUO Mode section */}
-            <div
-              style={{
-                display: 'flex',
-                gap: 8,
-                alignItems: 'center',
-                borderLeft: `1px solid ${theme.colors.border}`,
-                paddingLeft: 16,
-              }}
-            >
-              <RenderModeSelector
-                mode={renderMode}
-                onModeChange={(mode) => {
-                  setRenderMode(mode);
-                  updateSettings({ renderMode: mode }, true);
-                }}
-                gpuAvailable={gpuAvailable}
-              />
-            </div>
-          </div>
+        <div className="setting-group" ref={gpuSettingsRef} tabIndex={-1} aria-label={t('gpuHelp.title')}>
+          <label>{t('gpuHelp.title')}</label>
+          {!showFfmpegManager && (
+            <GpuCompatibilityCheck onContinue={handleContinueOnCpu} onConfigure={handleConfigureFfmpeg} />
+          )}
+          <RenderModeSelector
+            mode={renderMode}
+            onModeChange={(mode) => {
+              setRenderMode(mode);
+              updateSettings({ renderMode: mode }, true);
+            }}
+            gpuAvailable={gpuAvailable}
+          />
         </div>
 
         {/* Context Menu Section (Windows only) */}
         {!isMac && (
           <div className="setting-group">
             <label>{t('contextMenu.title')}</label>
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 12,
-                padding: 12,
-                borderRadius: 8,
-              }}
-              className="glass-card"
-            >
+            <div className="setting-details">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ color: theme.colors.textSecondary }}>{t('contextMenu.status')}</span>
                 {contextMenuStatus.loading ? (
@@ -723,16 +631,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
 
         <div className="setting-group">
           <label>{t('logs.title')}</label>
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              padding: 12,
-              borderRadius: 8,
-            }}
-            className="glass-card"
-          >
+          <div className="setting-details">
             <button
               onClick={handleShowLogsWarning}
               style={{
@@ -755,16 +654,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
 
         <div className="setting-group">
           <label>{t('app.version')}</label>
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              padding: 12,
-              borderRadius: 8,
-            }}
-            className="glass-card"
-          >
+          <div className="setting-details">
             {/* Current version */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span style={{ color: theme.colors.textSecondary }}>v{APP_VERSION}</span>
@@ -792,14 +682,12 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
               </button>
             </div>
 
-            {/* Update available card */}
+            {/* Update available */}
             {updateState.status === 'update-available' && updateState.info && (
               <div
                 style={{
                   padding: 12,
                   background: theme.colors.primary + '15',
-                  borderRadius: 6,
-                  border: `1px solid ${theme.colors.primary}40`,
                 }}
               >
                 <div
@@ -854,13 +742,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
 
             {/* Downloading progress */}
             {updateState.status === 'downloading' && (
-              <div
-                className="glass-card"
-                style={{
-                  padding: 12,
-                  borderRadius: 6,
-                }}
-              >
+              <div>
                 <div
                   style={{
                     display: 'flex',
@@ -917,8 +799,6 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack }) => {
                 style={{
                   padding: 12,
                   background: theme.colors.success + '15',
-                  borderRadius: 6,
-                  border: `1px solid ${theme.colors.success}40`,
                 }}
               >
                 <div

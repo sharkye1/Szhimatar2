@@ -145,19 +145,7 @@ export const NetworkProxySettings: React.FC = () => {
   const summary = getSummary();
 
   return (
-    <div
-      className="setting-group"
-      style={{
-        flexShrink: 0,
-        minHeight: 'fit-content',
-        padding: 0,
-        overflow: 'hidden',
-        border: isExpanded
-          ? '1px solid rgba(255, 255, 255, 0.18)'
-          : '1px solid rgba(255, 255, 255, 0.1)',
-        transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
-      }}
-    >
+    <div className="setting-group">
       {/* Clickable Header Bar */}
       <div
         role="button"
@@ -173,12 +161,9 @@ export const NetworkProxySettings: React.FC = () => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          padding: '14px 18px',
           cursor: 'pointer',
           userSelect: 'none',
           gap: 12,
-          background: isExpanded ? 'rgba(255, 255, 255, 0.03)' : 'transparent',
-          transition: 'background 0.2s ease',
         }}
       >
         {/* Left: Icon, Title, and Compact Status Badge */}
@@ -286,8 +271,8 @@ export const NetworkProxySettings: React.FC = () => {
                 display: 'flex',
                 flexDirection: 'column',
                 gap: 16,
-                padding: '8px 18px 18px 18px',
-                borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+                paddingTop: 12,
+                borderTop: '1px solid var(--settings-divider)',
               }}
             >
               {/* Active Route Status Card with Refresh */}
@@ -296,10 +281,6 @@ export const NetworkProxySettings: React.FC = () => {
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  padding: '12px 14px',
-                  background: 'rgba(var(--theme-bg-rgb), 0.2)',
-                  borderRadius: 10,
-                  border: '1px solid rgba(255, 255, 255, 0.08)',
                   gap: 12,
                   flexWrap: 'wrap',
                 }}

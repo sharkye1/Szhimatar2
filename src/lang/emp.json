@@ -152,6 +152,10 @@
     "toggleConfigure": "",
     "toggleHide": "",
     "setup": "",
+    "nvencAvailable": "",
+    "nvencCompatibility": "",
+    "nvencFailed": "",
+    "nvencApiMismatch": "",
     "found": "",
     "notFound": "",
     "required": "",
@@ -542,6 +546,7 @@
     "vpnProxyWarningMessage": ""
   },
   "download": {
+    "currentStreamEta": "",
     "rangeToggle": "",
     "rangeStart": "",
     "rangeEnd": "",

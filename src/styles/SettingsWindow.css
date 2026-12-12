@@ -1,4 +1,6 @@
 .settings-window {
+  --settings-gutter: 20px;
+  --settings-divider: var(--glass-border-color, rgba(128, 128, 128, 0.22));
   width: 100%;
   height: 100vh;
   display: flex;
@@ -20,7 +22,7 @@
 }
 
 .settings-header {
-  padding: 20px;
+  padding: 20px var(--settings-gutter);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   align-items: center;
@@ -58,30 +60,47 @@
 
 .settings-content {
   flex: 1;
-  padding: 20px;
+  min-height: 0;
+  padding: 6px var(--settings-gutter);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 20px;
   background: transparent;
+}
+
+.settings-sections > * {
+  flex-shrink: 0;
+  padding-block: 14px;
+}
+
+.settings-sections > * + * {
+  border-top: 1px solid var(--settings-divider);
+}
+
+.setting-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px 24px;
+}
+
+.setting-row > * {
+  flex: 1 1 220px;
+  min-width: 0;
 }
 
 .setting-group {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 16px;
-  background: rgba(var(--theme-bg-rgb), 0.15);
-  backdrop-filter: blur(12px) saturate(1.2);
-  -webkit-backdrop-filter: blur(12px) saturate(1.2);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 14px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+  min-width: 0;
 }
 
 .setting-group label {
   font-weight: 500;
-  font-size: 14px;
+  font-size: 13px;
+  opacity: 0.9;
+  margin: 0;
 }
 
 .recent-video-settings h3 { margin: 0 0 4px; font-size: 15px; }
@@ -108,14 +127,18 @@
 .setting-group input[type="text"],
 .setting-group input[type="number"],
 .setting-group select {
-  padding: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
   border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
-  border-radius: 8px;
-  font-size: 14px;
-  background: rgba(var(--theme-bg-rgb), 0.2);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  background: rgba(var(--theme-bg-rgb), 0.25);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
   color: var(--color-text, inherit);
+  text-overflow: ellipsis;
 }
 
 .setting-group select option {
@@ -124,9 +147,23 @@
 }
 
 .setting-group input[type="range"] {
+  padding: 0;
+  width: 100%;
+  min-height: 6px;
+}
+
+.slider-with-label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   width: 100%;
 }
 
+.slider-with-label input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+}
 
 .setting-group input:focus,
 .setting-group select:focus {
@@ -136,7 +173,7 @@
 }
 
 .settings-footer {
-  padding: 20px;
+  padding: 20px var(--settings-gutter);
   border-top: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   gap: 10px;
@@ -172,7 +209,32 @@
   }
 }
 
-/* Glass card for inner sections */
+.setting-details {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.setting-help {
+  padding-inline: 12px;
+  font-size: 12px;
+  color: var(--color-textSecondary);
+  animation: slideDown 0.3s ease-out;
+}
+
+@keyframes slideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Dialog surface */
 .glass-card {
   padding: 12px;
   background: rgba(var(--theme-bg-rgb), 0.15);

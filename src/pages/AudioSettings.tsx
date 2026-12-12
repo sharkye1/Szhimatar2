@@ -9,6 +9,7 @@ import {
   hasActiveFilters,
   validateAudioSettings
 } from '../utils/audioValidation';
+import '../styles/SettingsWindow.css';
 import '../styles/AudioSettings.css';
 
 interface AudioSettingsProps {
@@ -116,19 +117,12 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
         <h1>{t('audio.title')}</h1>
       </header>
 
-      <div className="settings-content audio-settings-extended">
+      <div className="settings-content audio-settings-extended settings-sections">
         {/* Warning Banner */}
         {warning && (
           <div 
             className="audio-warning-banner"
-            style={{ 
-              background: theme.colors.warning + '20', 
-              borderColor: theme.colors.warning,
-              color: theme.colors.warning,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}
+            style={{ background: theme.colors.warning + '20', color: theme.colors.warning }}
           >
             <AlertTriangle size={16} strokeWidth={2} /> {warning}
           </div>
@@ -138,14 +132,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
         {settings.codec !== 'copy' && settings.codec !== 'aac' && (
           <div 
             className="codec-info-banner"
-            style={{ 
-              background: theme.colors.primary + '15', 
-              borderColor: theme.colors.primary,
-              color: theme.colors.textSecondary,
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px'
-            }}
+            style={{ background: theme.colors.primary + '15', color: theme.colors.textSecondary }}
           >
             <Info size={16} strokeWidth={2} /> {t(`audioValidation.codecInfo.${settings.codec}`) || t('audioValidation.codecInfoDefault')}
           </div>
@@ -166,7 +153,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
 
         {/* Basic Settings Row 1 */}
         <div className="setting-row">
-          <div className="setting-group flex-1">
+          <div className="setting-group">
             <label>{t('audio.codec')}</label>
             <select
               value={settings.codec}
@@ -178,7 +165,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
             </select>
           </div>
 
-          <div className="setting-group flex-1">
+          <div className="setting-group">
             <label>
               {t('audio.bitrate')}
               {codecOptions.bitrateDisabled && settings.codec !== 'copy' && (
@@ -201,7 +188,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
 
         {/* Basic Settings Row 2 */}
         <div className="setting-row">
-          <div className="setting-group flex-1">
+          <div className="setting-group">
             <label>{t('audio.channels')}</label>
             <select
               value={settings.channels}
@@ -218,7 +205,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
             </select>
           </div>
 
-          <div className="setting-group flex-1">
+          <div className="setting-group">
             <label>
               {t('audio.sampleRate')}
               {codecOptions.sampleRateDisabled && settings.codec !== 'copy' && (
@@ -241,7 +228,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
 
         {/* Volume & Gain */}
         <div className="setting-row">
-          <div className="setting-group flex-1">
+          <div className="setting-group">
             <label>{t('audioSettings.volume')}</label>
             <div className="slider-with-label">
               <input
@@ -259,7 +246,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
             </div>
           </div>
 
-          <div className="setting-group flex-1">
+          <div className="setting-group">
             <label>{t('audioSettings.gain')}</label>
             <div className="slider-with-label">
               <input
@@ -280,7 +267,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
 
         {/* Normalization & Pitch */}
         <div className="setting-row">
-          <div className="setting-group flex-1">
+          <div className="setting-group">
             <label className="checkbox-label">
               <input
                 type="checkbox"
@@ -293,7 +280,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
             <div className="setting-hint">{t('audioSettings.normalizationHint')}</div>
           </div>
 
-          <div className="setting-group flex-1">
+          <div className="setting-group">
             <label>{t('audioSettings.pitch')}</label>
             <div className="slider-with-label">
               <input
@@ -341,7 +328,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
         </div>
 
         {expandedSection === 'noise' && (
-          <div className="help-section">
+          <div className="setting-help">
             <p>{t('audioSettings.noiseReductionHint')}</p>
           </div>
         )}
@@ -406,7 +393,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
             ))}
           </div>
           {expandedSection === 'effects' && (
-            <div className="help-section" style={{ marginTop: '12px' }}>
+            <div className="setting-help" style={{ marginTop: '12px' }}>
               <p>{t('audioSettings.effectsHint')}</p>
             </div>
           )}
