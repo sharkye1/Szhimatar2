@@ -41,6 +41,7 @@ function AppContent() {
   const [watermarkSettings, setWatermarkSettings] = useState<WatermarkSettingsType>(DEFAULT_WATERMARK_SETTINGS);
   const [selectedPresetName, setSelectedPresetName] = useState<string>('');
   const [cliFiles, setCliFiles] = useState<string[]>([]);
+  const clearCliFiles = React.useCallback(() => setCliFiles([]), []);
 
   // Sync eco-mode class on body
   useEffect(() => {
@@ -214,7 +215,7 @@ function AppContent() {
             selectedPresetName={selectedPresetName}
             setSelectedPresetName={setSelectedPresetName}
             cliFiles={cliFiles}
-            onCliFilesProcessed={() => setCliFiles([])}
+            onCliFilesProcessed={clearCliFiles}
           />
         );
     }

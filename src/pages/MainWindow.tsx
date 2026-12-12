@@ -597,9 +597,9 @@ const MainWindow: React.FC<MainWindowProps> = ({
   useEffect(() => {
     if (cliFiles && cliFiles.length > 0) {
       console.log('[MainWindow] Adding CLI files to queue:', cliFiles);
-      addFiles(cliFiles).then(() => {
-        console.log('[MainWindow] CLI files added successfully');
-        triggerDropSuccess();
+      // Startup effects can overlap while FFprobe reads metadata. Queue each path only once.
+      addFiles(cliFiles, true).then((added) => {
+        if (added.length > 0) triggerDropSuccess();
         onCliFilesProcessed?.();
       }).catch(err => {
         console.error('[MainWindow] Failed to add CLI files:', err);
