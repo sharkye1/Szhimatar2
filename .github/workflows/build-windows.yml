@@ -1,0 +1,92 @@
+name: Build Windows App
+
+on:
+  workflow_call:
+    inputs:
+      source_ref:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+          cache: npm
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          key: windows-2022-release
+          cache-bin: false
+      - run: npm ci
+      - name: Build Windows application
+        run: npm run tauri -- build --ci -- --locked
+      - name: Collect portable application and installers
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          New-Item -ItemType Directory -Path release-assets | Out-Null
+          Copy-Item -LiteralPath 'src-tauri/target/release/szhimatar.exe' -Destination 'release-assets/Szhimatar.exe'
+          Copy-Item -LiteralPath "src-tauri/target/release/bundle/nsis/Szhimatar_${version}_x64-setup.exe" -Destination 'release-assets/'
+          Copy-Item -LiteralPath "src-tauri/target/release/bundle/msi/Szhimatar_${version}_x64_en-US.msi" -Destination 'release-assets/'
+      - name: Check out the test script for an older release commit
+        if: inputs.source_ref != github.sha
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-tests
+          sparse-checkout: scripts/verify-installed-windows.ps1
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Install FFmpeg for the installed application
+        run: choco install ffmpeg --yes --no-progress
+      - name: Install Szhimatar and verify an MP4 export
+        shell: pwsh
+        timeout-minutes: 6
+        run: |
+          $appData = Join-Path ([Environment]::GetFolderPath('UserProfile')) '.szhimatar'
+          New-Item -ItemType Directory -Force -Path $appData | Out-Null
+          @{
+              ffmpeg_path = (Get-Command ffmpeg.exe -CommandType Application).Source
+              ffprobe_path = (Get-Command ffprobe.exe -CommandType Application).Source
+              discovered_at = [DateTime]::UtcNow.ToString('o')
+          } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $appData 'ffmpeg.json') -Encoding utf8
+          $version = (Get-Content -Raw package.json | ConvertFrom-Json).version
+          $harness = if (Test-Path -LiteralPath '.workflow-tests/scripts/verify-installed-windows.ps1') {
+              '.workflow-tests/scripts/verify-installed-windows.ps1'
+          } else {
+              'scripts/verify-installed-windows.ps1'
+          }
+          & $harness -Installer "release-assets/Szhimatar_${version}_x64-setup.exe" `
+              -ScratchDirectory (Join-Path $env:RUNNER_TEMP 'szhimatar-export-test')
+      - name: Save export diagnostics
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-export-diagnostics
+          path: ${{ runner.temp }}/szhimatar-export-test/diagnostics/*
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: windows-release
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 14
+          overwrite: true

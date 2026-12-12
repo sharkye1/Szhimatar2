@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -26,6 +30,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       release: ${{ steps.version.outputs.release }}
+      preview: ${{ steps.version.outputs.preview }}
       commit: ${{ steps.version.outputs.commit }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -54,7 +59,7 @@ jobs:
           fi
           node scripts/release-version.mjs detect
 
-  checks:
+  windows-tests:
     needs: prepare
     runs-on: windows-2022
     timeout-minutes: 35
@@ -69,6 +74,11 @@ jobs:
           cache: npm
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
       - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          key: windows-2022-debug
+          cache-bin: false
       - run: npm ci
       - run: node scripts/check-release-tooling.mjs
       - name: Install FFmpeg for the watermark export test
@@ -81,7 +91,7 @@ jobs:
       - name: Run Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-  macos-checks:
+  macos-tests:
     needs: prepare
     runs-on: macos-15
     timeout-minutes: 35
@@ -95,6 +105,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          key: macos-15-debug
+          cache-bin: false
       - run: npm ci
       - name: Install FFmpeg for the watermark export test
         env:
@@ -108,42 +123,57 @@ jobs:
       - name: Run Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
+  preview-windows:
+    needs: prepare
+    if: github.event_name == 'pull_request' && needs.prepare.outputs.preview == 'true'
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      source_ref: ${{ needs.prepare.outputs.commit }}
+
+  preview-macos:
+    needs: prepare
+    if: github.event_name == 'pull_request' && needs.prepare.outputs.preview == 'true'
+    uses: ./.github/workflows/build-mac.yml
+    with:
+      source_ref: ${{ needs.prepare.outputs.commit }}
+
+  # Keep the required status names used by the main branch ruleset.
+  checks:
+    needs: [prepare, windows-tests, preview-windows]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require Windows tests and any requested preview
+        env:
+          TESTS: ${{ needs.windows-tests.result }}
+          PREVIEW: ${{ needs.preview-windows.result }}
+          EXPECT_PREVIEW: ${{ needs.prepare.outputs.preview }}
+        run: |
+          echo "Tests: $TESTS. Preview: $PREVIEW (required: $EXPECT_PREVIEW)."
+          [[ "$TESTS" == success && ( "$EXPECT_PREVIEW" != true || "$PREVIEW" == success ) ]]
+
+  macos-checks:
+    needs: [prepare, macos-tests, preview-macos]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Require macOS tests and any requested preview
+        env:
+          TESTS: ${{ needs.macos-tests.result }}
+          PREVIEW: ${{ needs.preview-macos.result }}
+          EXPECT_PREVIEW: ${{ needs.prepare.outputs.preview }}
+        run: |
+          echo "Tests: $TESTS. Preview: $PREVIEW (required: $EXPECT_PREVIEW)."
+          [[ "$TESTS" == success && ( "$EXPECT_PREVIEW" != true || "$PREVIEW" == success ) ]]
+
   build:
     needs: [prepare, checks, macos-checks]
     if: needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main'
-    runs-on: windows-2022
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ needs.prepare.outputs.commit }}
-          persist-credentials: false
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: 22
-          cache: npm
-      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-      - run: rustup show active-toolchain
-      - run: npm ci
-      - name: Build Windows application
-        run: npm run tauri -- build --ci -- --locked
-      - name: Collect portable application and installers
-        shell: pwsh
-        env:
-          VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          New-Item -ItemType Directory -Path release-assets | Out-Null
-          Copy-Item -LiteralPath 'src-tauri/target/release/szhimatar.exe' -Destination 'release-assets/Szhimatar.exe'
-          Copy-Item -LiteralPath "src-tauri/target/release/bundle/nsis/Szhimatar_$($env:VERSION)_x64-setup.exe" -Destination 'release-assets/'
-          Copy-Item -LiteralPath "src-tauri/target/release/bundle/msi/Szhimatar_$($env:VERSION)_x64_en-US.msi" -Destination 'release-assets/'
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
-        with:
-          name: windows-release
-          path: release-assets/*
-          if-no-files-found: error
-          retention-days: 14
-          overwrite: true
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      source_ref: ${{ needs.prepare.outputs.commit }}
 
   build-macos:
     needs: [prepare, checks, macos-checks]
@@ -154,6 +184,7 @@ jobs:
 
   release:
     needs: [prepare, build, build-macos]
+    if: needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release

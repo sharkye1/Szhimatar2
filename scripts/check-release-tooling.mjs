@@ -75,10 +75,15 @@ try {
   };
   assert.match(detect(), /release=false/);
   assert.ok(detect().includes(`commit=${before}`));
+  assert.match(detect('pull_request'), /preview=false/);
   assert.equal(setVersion(root, next), next);
   assert.match(detect(), /release=true/);
-  assert.match(detect('pull_request'), /release=false/);
-  assert.match(detect('workflow_dispatch'), /release=true/);
+  const pullRequest = detect('pull_request');
+  assert.match(pullRequest, /release=false/);
+  assert.match(pullRequest, /preview=true/);
+  const manualRelease = detect('workflow_dispatch');
+  assert.match(manualRelease, /release=true/);
+  assert.match(manualRelease, /preview=false/);
   assert.throws(() => setVersion(root, initial), /greater/);
   const config = join(root, 'src-tauri/tauri.conf.json');
   writeFileSync(config, readFileSync(config, 'utf8').replace(`"${next}"`, `"${initial}"`));
