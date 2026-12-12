@@ -68,10 +68,7 @@ export function useRenderQueue(): UseRenderQueueReturn {
   // Subscribe to RenderService updates
   useEffect(() => {
     const unsubscribe = RenderService.subscribe((jobs) => {
-      setState({
-        ...RenderService.getState(),
-        jobs,
-      });
+      setState(RenderService.getState(jobs));
     });
 
     // Initial state

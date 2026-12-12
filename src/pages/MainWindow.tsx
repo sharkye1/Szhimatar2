@@ -10,6 +10,7 @@ import { Suspense, lazy } from 'react';
 import RenderJobItem from '../components/RenderJobItem';
 import DownloadJobItem from '../components/DownloadJobItem';
 import { RecentVideosPanel } from '../components/RecentVideosPanel';
+import { GpuFallbackNotice } from '../components/GpuCompatibilityCheck';
 import TimeRangeEditor from '../components/TimeRangeEditor';
 import useRenderQueue from '../hooks/useRenderQueue';
 import useDownloadQueue from '../hooks/useDownloadQueue';
@@ -25,12 +26,12 @@ import { UpdateService, UpdateState } from '../services/UpdateService';
 import { Film, Volume2, Settings, BarChart3, Folder, Play, Pause, Square, RefreshCw, Sparkles, HardDrive, Check, X, Clock, AlertTriangle, Trash2, Download, Loader2, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   normalizeInputUrl,
+  parseDownloadTimestamp,
   parseDownloadTimeRange,
   isValidMediaUrl,
   formatDownloadBytes,
   formatDownloadHeight,
   formatDownloadOptionLabel,
-  normalizeDownloadFormats as normalizeDownloadFormatsHelper,
 } from '../utils/downloadHelpers';
 import type { RenderJob } from '../services/RenderService';
 import type { DownloadQueueItem, DownloadStatus } from '../services/DownloadService';
@@ -68,8 +69,17 @@ interface VideoMetadataResponse {
 
 const DEFAULT_DOWNLOAD_FORMATS: DownloadFormatOption[] = [
   {
-    label: 'MP4 Best',
-    quality: 'bestvideo+bestaudio/best',
+    label: 'Best Quality (Auto)',
+    quality: 'bestvideo*+bestaudio/bestvideo*/bestaudio',
+    format: 'best',
+    ext: 'best',
+    height: null,
+    filesize: null,
+    is_audio_only: false,
+  },
+  {
+    label: 'MP4 (Auto)',
+    quality: 'bestvideo*+bestaudio/bestvideo*',
     format: 'mp4',
     ext: 'mp4',
     height: null,
@@ -78,7 +88,7 @@ const DEFAULT_DOWNLOAD_FORMATS: DownloadFormatOption[] = [
   },
   {
     label: 'MP3',
-    quality: 'bestaudio/best',
+    quality: 'bestaudio/best[acodec!=?none]',
     format: 'mp3',
     ext: 'mp3',
     height: null,
@@ -88,9 +98,6 @@ const DEFAULT_DOWNLOAD_FORMATS: DownloadFormatOption[] = [
 ];
 
 const createDownloadJobId = () => `download-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-const normalizeDownloadFormats = (formats: DownloadFormatOption[]) =>
-  normalizeDownloadFormatsHelper(formats, DEFAULT_DOWNLOAD_FORMATS);
 
 const FolderSyncIcon: React.FC<{ color: string }> = ({ color }) => (
   <svg
@@ -141,6 +148,7 @@ type Screen = 'main' | 'video' | 'audio' | 'general';
 
 interface MainWindowProps {
   onNavigate: (screen: Screen) => void;
+  onOpenGpuSettings: () => void;
   videoSettings: VideoSettings;
   setVideoSettings: React.Dispatch<React.SetStateAction<VideoSettings>>;
   audioSettings: AudioSettings;
@@ -195,6 +203,7 @@ const formatDurationCompact = (seconds: number): string => {
 
 const MainWindow: React.FC<MainWindowProps> = ({
   onNavigate,
+  onOpenGpuSettings,
   videoSettings,
   setVideoSettings,
   audioSettings,
@@ -306,18 +315,22 @@ const MainWindow: React.FC<MainWindowProps> = ({
   const trimPreviewDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const trimPreviewHideRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const trimPreviewRequestRef = useRef(0);
+  const trimPreviewRunningRef = useRef(false);
+  const trimPreviewPendingRef = useRef<(() => Promise<void>) | null>(null);
   const trimPreviewCacheRef = useRef<Map<string, string>>(new Map());
   const downloadFormatsRequestRef = useRef(0);
 
   type UrlCheckStage = 'idle' | 'checking' | 'success' | 'error';
   const [downloadUrl, setDownloadUrl] = useState('');
   const [isEditingDownloadUrl, setIsEditingDownloadUrl] = useState(false);
-  const [downloadRangeEnabled, setDownloadRangeEnabled] = useState(false);
   const [downloadDuration, setDownloadDuration] = useState(0);
   const [downloadBounds, setDownloadBounds] = useState<[number, number]>([0, 0]);
   const [downloadStart, setDownloadStart] = useState('');
   const [downloadEnd, setDownloadEnd] = useState('');
   const downloadTimeRange = parseDownloadTimeRange(downloadStart, downloadEnd);
+  const downloadRangeInvalid = !downloadTimeRange && (
+    !!downloadEnd.trim() || (!!downloadStart.trim() && parseDownloadTimestamp(downloadStart) !== 0)
+  );
   const [downloadFormats, setDownloadFormats] = useState<DownloadFormatOption[]>(DEFAULT_DOWNLOAD_FORMATS);
   const [selectedDownloadFormat, setSelectedDownloadFormat] = useState(DEFAULT_DOWNLOAD_FORMATS[0].label);
   const [parsedVideoTitle, setParsedVideoTitle] = useState<string>('');
@@ -408,7 +421,6 @@ const MainWindow: React.FC<MainWindowProps> = ({
     setParsedVideoTitle('');
     setDownloadDuration(0);
     setDownloadBounds([0, 0]);
-    setDownloadRangeEnabled(false);
     setDownloadStart('');
     setDownloadEnd('');
 
@@ -456,11 +468,10 @@ const MainWindow: React.FC<MainWindowProps> = ({
         }
 
         const formatsList = metadata.formats?.length ? metadata.formats : DEFAULT_DOWNLOAD_FORMATS;
-        const normalized = normalizeDownloadFormats(formatsList);
-        setDownloadFormats(normalized);
+        setDownloadFormats(formatsList);
 
         setSelectedDownloadFormat((current) => (
-          normalized.some((item) => item.label === current) ? current : normalized[0]?.label || DEFAULT_DOWNLOAD_FORMATS[0].label
+          formatsList.some((item) => item.label === current) ? current : formatsList[0].label
         ));
         setUrlCheckStage('success');
         setUrlCheckError(null);
@@ -586,9 +597,9 @@ const MainWindow: React.FC<MainWindowProps> = ({
   useEffect(() => {
     if (cliFiles && cliFiles.length > 0) {
       console.log('[MainWindow] Adding CLI files to queue:', cliFiles);
-      addFiles(cliFiles).then(() => {
-        console.log('[MainWindow] CLI files added successfully');
-        triggerDropSuccess();
+      // Startup effects can overlap while FFprobe reads metadata. Queue each path only once.
+      addFiles(cliFiles, true).then((added) => {
+        if (added.length > 0) triggerDropSuccess();
         onCliFilesProcessed?.();
       }).catch(err => {
         console.error('[MainWindow] Failed to add CLI files:', err);
@@ -793,7 +804,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
       return;
     }
 
-    if (downloadRangeEnabled && !downloadTimeRange) return;
+    if (downloadRangeInvalid) return;
 
     const selectedFormat =
       downloadFormats.find((item) => item.label === selectedDownloadFormat) ||
@@ -810,10 +821,9 @@ const MainWindow: React.FC<MainWindowProps> = ({
         selectedFormat.label,
         savePath,
         parsedVideoTitle || undefined,
-        downloadRangeEnabled ? downloadTimeRange! : undefined
+        downloadTimeRange ?? undefined
       );
       setDownloadUrl('');
-      setDownloadRangeEnabled(false);
       setDownloadStart('');
       setDownloadEnd('');
       setParsedVideoTitle('');
@@ -846,28 +856,54 @@ const MainWindow: React.FC<MainWindowProps> = ({
 
   const renderDownloadRange = () => {
     if (!downloadUrl.trim()) return null;
-    if (downloadDuration > 0) return <div className="download-range trim-control" style={{ borderColor: theme.colors.border, background: 'rgba(var(--theme-bg-rgb), 0.12)' }}>
-      <TimeRangeEditor duration={downloadDuration} start={downloadBounds[0]} end={downloadBounds[1]} theme={theme}
-        startLabel={t('download.rangeStart')} endLabel={t('download.rangeEnd')}
-        onChange={(start, end) => {
-          setDownloadBounds([start, end]);
-          const changed = start > 0 || end < downloadDuration;
-          setDownloadRangeEnabled(changed);
-          setDownloadStart(start.toFixed(3));
-          setDownloadEnd(end.toFixed(3));
-        }} />
-    </div>;
-    if (isLoadingDownloadFormats || urlCheckStage !== 'success') return null;
-    return <div className="download-range" style={{ color: theme.colors.textSecondary }}>
-      <label className="download-range-toggle"><input type="checkbox" checked={downloadRangeEnabled} style={{ accentColor: theme.colors.success }} onChange={e => setDownloadRangeEnabled(e.target.checked)} /><span>{t('download.rangeToggle')}</span></label>
-      {downloadRangeEnabled && <div className="download-range-panel" style={{ borderColor: theme.colors.border, background: theme.colors.surface }}>
-        <div className="download-range-fields">
-          <label><span>{t('download.rangeStart')}</span><input type="text" value={downloadStart} placeholder="00:00" onChange={e => setDownloadStart(e.target.value)} style={{ color: theme.colors.text, background: theme.colors.surface, borderColor: theme.colors.border }} /></label>
-          <label><span>{t('download.rangeEnd')}</span><input type="text" value={downloadEnd} placeholder={t('download.rangeToEnd')} onChange={e => setDownloadEnd(e.target.value)} style={{ color: theme.colors.text, background: theme.colors.surface, borderColor: theme.colors.border }} /></label>
-        </div><small>{t('download.rangeHint')}</small>
-        {!!(downloadStart || downloadEnd) && !downloadTimeRange && <small className="download-range-error" role="alert" style={{ color: theme.colors.error }}>{t('download.rangeError')}</small>}
-      </div>}
-    </div>;
+    if (downloadDuration === 0 && (isLoadingDownloadFormats || urlCheckStage !== 'success')) return null;
+
+    const fieldStyle = {
+      color: theme.colors.text,
+      background: theme.colors.surface,
+      borderColor: theme.colors.border,
+    };
+
+    return (
+      <div className="download-range trim-control" style={{
+        borderColor: theme.colors.border,
+        background: 'rgba(var(--theme-bg-rgb), 0.12)',
+        color: theme.colors.textSecondary,
+        ['--trim-accent' as string]: theme.colors.primary,
+      }}>
+        {downloadDuration > 0 ? (
+          <TimeRangeEditor duration={downloadDuration} start={downloadBounds[0]} end={downloadBounds[1]} theme={theme}
+            startLabel={t('download.rangeStart')} endLabel={t('download.rangeEnd')}
+            onChange={(start, end) => {
+              setDownloadBounds([start, end]);
+              const changed = start > 0 || end < downloadDuration;
+              setDownloadStart(changed ? start.toFixed(3) : '');
+              setDownloadEnd(changed ? end.toFixed(3) : '');
+            }} />
+        ) : (
+          <>
+            <div className="time-range-editor manual-range">
+              <label>
+                {t('download.rangeStart')}
+                <input className="time-range-value" value={downloadStart} placeholder="00:00"
+                  onChange={e => setDownloadStart(e.target.value)} style={fieldStyle} />
+              </label>
+              <label>
+                {t('download.rangeEnd')}
+                <input className="time-range-value" value={downloadEnd} placeholder={t('download.rangeToEnd')}
+                  onChange={e => setDownloadEnd(e.target.value)} style={fieldStyle} />
+              </label>
+            </div>
+            <small>{t('download.rangeHint')}</small>
+          </>
+        )}
+        {downloadRangeInvalid && (
+          <small className="download-range-error" role="alert" style={{ color: theme.colors.error }}>
+            {t('download.rangeError')}
+          </small>
+        )}
+      </div>
+    );
   };
 
   const renderUrlFeedbackHint = (isCompact = false) => {
@@ -1109,6 +1145,10 @@ const MainWindow: React.FC<MainWindowProps> = ({
     }
     trimPreviewHideRef.current = setTimeout(() => {
       ++trimPreviewRequestRef.current;
+      trimPreviewPendingRef.current = null;
+      if (trimPreviewDebounceRef.current) {
+        clearTimeout(trimPreviewDebounceRef.current);
+      }
       setTrimFramePreview(null);
     }, delayMs);
   }, []);
@@ -1129,6 +1169,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
     if (trimPreviewDebounceRef.current) {
       clearTimeout(trimPreviewDebounceRef.current);
     }
+    trimPreviewPendingRef.current = null;
     const requestId = ++trimPreviewRequestRef.current;
     const roundedTimeSec = Math.max(0, Math.floor(timeSec * 2) / 2);
     const seekTime = leftPercent >= 100 ? Math.max(0, roundedTimeSec - 0.25) : roundedTimeSec;
@@ -1148,7 +1189,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
       return;
     }
 
-    trimPreviewDebounceRef.current = setTimeout(async () => {
+    const fetchFrame = async () => {
       try {
         const frame = await invoke<string>('get_preview_frame', {
           inputPath,
@@ -1192,12 +1233,29 @@ const MainWindow: React.FC<MainWindowProps> = ({
           };
         });
       }
+    };
+
+    trimPreviewDebounceRef.current = setTimeout(async () => {
+      trimPreviewPendingRef.current = fetchFrame;
+      if (trimPreviewRunningRef.current) return;
+
+      trimPreviewRunningRef.current = true;
+      try {
+        while (trimPreviewPendingRef.current) {
+          const nextFrame = trimPreviewPendingRef.current;
+          trimPreviewPendingRef.current = null;
+          await nextFrame();
+        }
+      } finally {
+        trimPreviewRunningRef.current = false;
+      }
     }, 80);
   }, []);
 
   useEffect(() => {
     return () => {
       ++trimPreviewRequestRef.current;
+      trimPreviewPendingRef.current = null;
       if (trimPreviewDebounceRef.current) {
         clearTimeout(trimPreviewDebounceRef.current);
       }
@@ -1440,6 +1498,8 @@ const MainWindow: React.FC<MainWindowProps> = ({
         </div>
         {/* ══════════════════════════════════════════════════════ */}
 
+        <GpuFallbackNotice onOpenSettings={onOpenGpuSettings} />
+
         {/* ── EMPTY STATE (shown when no jobs and no downloads) ── */}
         {jobs.length === 0 && downloadQueue.length === 0 ? (
           <RecentVideosPanel
@@ -1527,7 +1587,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
                   <button
                     className="action-bar-btn action-bar-btn--success"
                     onClick={handleDownloadMedia}
-                    disabled={!downloadUrl.trim() || isStartingDownload || (downloadRangeEnabled && !downloadTimeRange)}
+                    disabled={!downloadUrl.trim() || isStartingDownload || downloadRangeInvalid}
                     style={{ background: theme.colors.success, color: '#fff', flexShrink: 0 }}
                   >
                     {isLoadingDownloadFormats || isStartingDownload
@@ -1634,7 +1694,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
                     <button
                       className="action-bar-btn action-bar-btn--success"
                       onClick={() => { handleDownloadMedia(); }}
-                      disabled={!downloadUrl.trim() || isStartingDownload || (downloadRangeEnabled && !downloadTimeRange)}
+                      disabled={!downloadUrl.trim() || isStartingDownload || downloadRangeInvalid}
                       style={{ background: theme.colors.success, color: '#fff', flexShrink: 0 }}
                     >
                       {isLoadingDownloadFormats || isStartingDownload
@@ -1700,7 +1760,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
                       onUpdateJobTrim={updateJobTrim}
                       onRequestTrimFramePreview={requestTrimFramePreview}
                       onHideTrimFramePreview={hideTrimFramePreview}
-                      trimFramePreview={trimFramePreview}
+                      trimFramePreview={trimFramePreview?.jobId === item.id ? trimFramePreview : null}
                       formatTrimTime={formatTrimTime}
                       formatDurationCompact={formatDurationCompact}
                       getStatusDisplay={getStatusDisplay}

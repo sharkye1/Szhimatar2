@@ -152,6 +152,10 @@
     "toggleConfigure": "Настроить ФФмпег",
     "toggleHide": "Скрыть настройку ФФмпег",
     "setup": "Взрывная настройка FFmpeg 💥",
+    "nvencAvailable": "Проверка пройдена",
+    "nvencCompatibility": "Совместимость FFmpeg с NVENC",
+    "nvencFailed": "Проверка не пройдена",
+    "nvencApiMismatch": "Эта сборка FFmpeg требует NVENC API {required}, а установленный драйвер NVIDIA поддерживает {found}.",
     "found": "Взорван ",
     "notFound": "Не взорван ",
     "required": "FFmpeg необходим для взрывного сжатия видео. Давайте его взорвём! 💥",
@@ -542,6 +546,7 @@
     "vpnProxyWarningMessage": "🚨 Обнаружен активный proxy/VPN! Лучше отключить его, чтобы приложение работало стабильнее и без сетевых ошибок."
   },
   "download": {
+    "currentStreamEta": "ETA дорожки",
     "rangeToggle": "Взорвать отрезок",
     "rangeStart": "С",
     "rangeEnd": "До",

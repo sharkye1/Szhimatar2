@@ -18,8 +18,9 @@ export interface DownloadQueueItem {
   savePath: string;
   timeRange?: DownloadTimeRange;
   status: DownloadStatus;
-  progress: number;
+  progress: number | null;
   eta?: string | null;
+  etaForCurrentStream?: boolean;
   speed?: string | null;
   totalSize?: string | null;
   fileSize?: string | null;
@@ -42,8 +43,9 @@ export interface DownloadProgressEvent {
   job_id: string;
   url: string;
   title?: string | null;
-  progress_percent: number;
+  progress_percent: number | null;
   eta?: string | null;
+  eta_for_current_stream?: boolean;
   speed?: string | null;
   total_size?: string | null;
   line?: string;
@@ -115,22 +117,14 @@ class DownloadServiceImpl {
         if (current && (current.status === 'pending' || current.status === 'downloading')) {
           const item = { ...current };
           item.status = 'downloading';
-          item.progress = payload.progress_percent === 0 ? 0 : Math.max(item.progress, payload.progress_percent);
+          item.progress = payload.progress_percent;
           if (payload.line && payload.progress_percent === 0) {
             item.message = payload.line;
           }
-          if (payload.progress_percent >= 99 && !payload.eta) {
-            item.eta = null;
-            item.speed = null;
-          } else {
-            if (payload.eta) {
-              item.eta = payload.eta;
-            }
-            if (payload.speed) {
-              item.speed = payload.speed;
-            }
-          }
-          item.totalSize = payload.total_size ?? item.totalSize;
+          item.eta = payload.eta ?? null;
+          item.etaForCurrentStream = payload.eta_for_current_stream === true;
+          item.speed = payload.speed ?? null;
+          item.totalSize = payload.total_size ?? null;
           if (payload.title && (!item.title || item.title === item.url)) {
             item.title = payload.title;
           }
@@ -262,7 +256,7 @@ class DownloadServiceImpl {
       format,
       savePath: savePath || '',
       status: 'pending',
-      progress: 0,
+      progress: null,
       eta: null,
       speed: null,
     };

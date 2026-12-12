@@ -1,37 +1,30 @@
-export interface BaseDownloadFormatOption {
-  label: string;
-  quality: string;
-  format: string;
-  ext: string;
-  height?: number | null;
-  filesize?: number | null;
-  is_audio_only: boolean;
-}
-
 export const normalizeInputUrl = (raw: string): string => {
-  let trimmed = raw.trim();
-  if (!trimmed) return '';
-
-  // Detect and fix accidentally duplicated / glued URLs (e.g. "https://...https://...")
-  const secondProtoOffset = 7; // length of "http://"
-  if (trimmed.length > secondProtoOffset) {
-    const remaining = trimmed.slice(secondProtoOffset);
-    const secondProtoIdx = remaining.search(/https?:\/\//i);
-    if (secondProtoIdx !== -1) {
-      trimmed = trimmed.slice(0, secondProtoOffset + secondProtoIdx).trim();
+  const trimmed = raw.trim();
+  const prefix = trimmed.match(/^https?:\/\//i)?.[0];
+  if (prefix) {
+    // Keep nested URLs in signed links and embed parameters.
+    const address = trimmed.slice(prefix.length);
+    for (const match of address.matchAll(/https?:\/\//gi)) {
+      const first = address.slice(0, match.index);
+      if (first === address.slice(match.index + match[0].length)) return prefix + first;
     }
+    return trimmed;
   }
-
-  if (!/^https?:\/\//i.test(trimmed) && /^[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+(\/|\?|$)/.test(trimmed)) {
-    trimmed = `https://${trimmed}`;
+  const withScheme = `https://${trimmed}`;
+  if (!trimmed.includes('://') && /^[^\s/?#@]+\.[^\s/?#@]+(?:[/?#]|$)/u.test(trimmed) && isValidMediaUrl(withScheme)) {
+    return withScheme;
   }
   return trimmed;
 };
 
 export const isValidMediaUrl = (url: string): boolean => {
   const trimmed = url.trim();
-  if (!trimmed) return false;
-  return /^https?:\/\/[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+/i.test(trimmed);
+  if (!/^https?:\/\//i.test(trimmed) || /\s/.test(trimmed)) return false;
+  try {
+    return new URL(trimmed).hostname.length > 0;
+  } catch {
+    return false;
+  }
 };
 
 export const isNetworkErrorText = (errStr: string): boolean => {
@@ -75,31 +68,6 @@ export const formatDownloadOptionLabel = (item: {
     }
   }
   return parts.join(' • ');
-};
-
-export const normalizeDownloadFormats = <
-  T extends BaseDownloadFormatOption,
-  D extends BaseDownloadFormatOption = BaseDownloadFormatOption
->(
-  formats: T[],
-  defaultFormats: D[]
-): (T | D)[] => {
-  const merged: (T | D)[] = [...formats];
-  const isAudioOnlySource = merged.length > 0 && merged.every((item) => item.is_audio_only);
-
-  if (!isAudioOnlySource && !merged.some((item) => item.format === 'mp4')) {
-    if (defaultFormats[0]) {
-      merged.unshift(defaultFormats[0]);
-    }
-  }
-
-  if (!merged.some((item) => item.format === 'mp3')) {
-    if (defaultFormats[1]) {
-      merged.push(defaultFormats[1]);
-    }
-  }
-
-  return merged;
 };
 
 export const normalizeProxyUrl = (raw: string): string => {

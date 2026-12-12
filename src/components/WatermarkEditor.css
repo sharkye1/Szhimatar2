@@ -2,10 +2,6 @@
   container-type: inline-size;
   display: grid;
   gap: 16px;
-  padding: 18px;
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  background: rgba(var(--surface-rgb), 0.55);
 }
 
 .watermark-editor-heading,
@@ -79,10 +75,6 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  padding: 10px;
-  border: 1px solid var(--color-border);
-  border-radius: 10px;
-  background: rgba(var(--theme-bg-rgb), 0.45);
 }
 
 .watermark-thumbnail {

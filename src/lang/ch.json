@@ -152,6 +152,10 @@
     "toggleConfigure": "配置FFmpeg",
     "toggleHide": "隐藏FFmpeg配置",
     "setup": "FFmpeg设置",
+    "nvencAvailable": "检查通过",
+    "nvencCompatibility": "FFmpeg 与 NVENC 的兼容性",
+    "nvencFailed": "检查未通过",
+    "nvencApiMismatch": "此 FFmpeg 版本需要 NVENC API {required}，当前安装的 NVIDIA 驱动支持 {found}。",
     "found": "已找到",
     "notFound": "未找到",
     "required": "视频压缩需要FFmpeg。让我们找到它！",
@@ -542,6 +546,7 @@
     "re_render_new": "重新渲染为新版本"
   },
   "download": {
+    "currentStreamEta": "当前轨道剩余时间",
     "rangeToggle": "下载指定时间段",
     "rangeStart": "从",
     "rangeEnd": "到",

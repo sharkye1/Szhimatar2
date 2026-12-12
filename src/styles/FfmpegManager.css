@@ -1,7 +1,5 @@
 .ffmpeg-manager {
-    padding: 20px;
-    max-width: 800px;
-    margin: 0 auto;
+    width: 100%;
 }
 
 .ffmpeg-manager h2 {
@@ -10,22 +8,7 @@
 }
 
 .ffmpeg-status {
-    background: rgba(var(--theme-bg-rgb), 0.15);
-    backdrop-filter: blur(12px) saturate(1.2);
-    -webkit-backdrop-filter: blur(12px) saturate(1.2);
-    border-radius: 14px;
-    padding: 20px;
     margin-bottom: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
-}
-
-.ffmpeg-status.status-success {
-    border-color: rgba(76, 175, 80, 0.5);
-}
-
-.ffmpeg-status.status-warning {
-    border-color: rgba(255, 152, 0, 0.5);
 }
 
 .status-item {
@@ -75,16 +58,19 @@
     font-style: italic;
 }
 
+.ffmpeg-gpu-check {
+    padding-top: 12px;
+    border-top: 1px solid var(--settings-divider);
+}
+
+.ffmpeg-gpu-check h3 {
+    margin: 0 0 6px;
+}
+
 .search-section {
-    background: rgba(var(--theme-bg-rgb), 0.15);
-    backdrop-filter: blur(12px) saturate(1.2);
-    -webkit-backdrop-filter: blur(12px) saturate(1.2);
-    padding: 20px;
-    border-radius: 14px;
+    padding-block: 14px;
+    border-top: 1px solid var(--settings-divider);
     text-align: center;
-    margin-bottom: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
 }
 
 .search-section p {
@@ -94,13 +80,12 @@
 .search-progress {
     background: var(--color-surface);
     padding: 30px;
-    border-radius: 8px;
     text-align: center;
     margin-bottom: 20px;
 }
 
 .search-progress.deep {
-    border: 2px solid #ff9800;
+    background: rgba(255, 152, 0, 0.1);
 }
 
 .spinner {
@@ -146,8 +131,6 @@
     background: #fff3cd;
     color: #856404;
     padding: 20px;
-    border-radius: 8px;
-    border: 2px solid #ffc107;
     margin-bottom: 20px;
 }
 
@@ -170,17 +153,13 @@
     background: #d4edda;
     color: #155724;
     padding: 20px;
-    border-radius: 8px;
-    border: 2px solid #4caf50;
     margin-bottom: 20px;
     text-align: center;
 }
 
 .manual-section {
-    background: var(--color-surface);
-    padding: 20px;
-    border-radius: 8px;
-    margin-bottom: 20px;
+    padding-block: 14px;
+    border-top: 1px solid var(--settings-divider);
 }
 
 .manual-section h3 {
@@ -212,6 +191,7 @@
 
 .path-input input {
     flex: 1;
+    min-width: 0;
     padding: 8px 12px;
     border: 1px solid var(--color-border);
     border-radius: 4px;
@@ -293,20 +273,14 @@
 }
 
 .help-section {
-    margin-top: 20px;
-}
-
-.help-section details {
-    background: var(--color-surface);
-    padding: 16px;
-    border-radius: 8px;
-    cursor: pointer;
+    padding-top: 14px;
+    border-top: 1px solid var(--settings-divider);
 }
 
 .help-section summary {
     font-weight: 500;
     color: var(--color-primary);
-    outline: none;
+    cursor: pointer;
     user-select: none;
 }
 

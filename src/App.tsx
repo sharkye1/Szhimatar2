@@ -6,12 +6,9 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import MainWindow from './pages/MainWindow';
-import RenderService from './services/RenderService';
 import MotionScreen from './components/MotionScreen';
 import CursorGlow from './components/CursorGlow';
 import DragDropOverlay from './components/DragDropOverlay';
-import { isMacOS } from './utils/platform';
-import { sanitizeRenderMode } from './services/RenderScheduler';
 
 const VideoSettings = lazy(() => import('./pages/VideoSettings'));
 const AudioSettings = lazy(() => import('./pages/AudioSettings'));
@@ -28,7 +25,7 @@ import {
   DEFAULT_WATERMARK_SETTINGS,
 } from './types';
 
-type Screen = 'main' | 'video' | 'audio' | 'general';
+type Screen = 'main' | 'video' | 'audio' | 'general' | 'gpu';
 
 type DefaultPresetResponse = {
   name: string;
@@ -44,6 +41,7 @@ function AppContent() {
   const [watermarkSettings, setWatermarkSettings] = useState<WatermarkSettingsType>(DEFAULT_WATERMARK_SETTINGS);
   const [selectedPresetName, setSelectedPresetName] = useState<string>('');
   const [cliFiles, setCliFiles] = useState<string[]>([]);
+  const clearCliFiles = React.useCallback(() => setCliFiles([]), []);
 
   // Sync eco-mode class on body
   useEffect(() => {
@@ -126,42 +124,6 @@ function AppContent() {
     appWindow.setFocus();
   }, []);
 
-  // Load GPU availability and render mode on startup
-  useEffect(() => {
-    const loadGpuSettings = async () => {
-      try {
-        const settings = await invoke<any>('load_settings');
-        let gpuAvailable = false;
-        
-        // Set GPU availability in RenderService
-        if (settings.gpuAvailable !== undefined) {
-          gpuAvailable = !!settings.gpuAvailable;
-          RenderService.setGpuAvailability(gpuAvailable);
-        } else {
-          // First run: check GPU compatibility
-          try {
-            const available = await invoke<boolean>('check_gpu_compatibility');
-            gpuAvailable = !!available;
-            RenderService.setGpuAvailability(gpuAvailable);
-          } catch (e) {
-            console.warn('GPU check failed:', e);
-            RenderService.setGpuAvailability(false);
-          }
-        }
-        
-        // Set render mode in RenderService
-        if (settings.renderMode) {
-          const sanitized = sanitizeRenderMode(settings.renderMode, isMacOS(), gpuAvailable);
-          RenderService.setRenderMode(sanitized);
-        }
-      } catch (error) {
-        console.error('Failed to load GPU settings:', error);
-      }
-    };
-
-    loadGpuSettings();
-  }, []);
-
   // Apply default preset on startup (if exists)
   useEffect(() => {
     const applyDefaultPreset = async () => {
@@ -203,6 +165,7 @@ function AppContent() {
   }, []);
 
   const navigateTo = (screen: Screen) => setCurrentScreen(screen);
+  const openGpuSettings = () => navigateTo('gpu');
   const goBack = () => setCurrentScreen('main');
 
   const renderScreen = (key: string, content: JSX.Element) => {
@@ -215,13 +178,12 @@ function AppContent() {
         return (
           <VideoSettings
             onBack={goBack}
+            onOpenGpuSettings={openGpuSettings}
             settings={videoSettings}
             audioSettings={audioSettings}
             setSettings={setVideoSettings}
             watermarkSettings={watermarkSettings}
             setWatermarkSettings={setWatermarkSettings}
-            renderMode={RenderService.getRenderMode()}
-            gpuAvailable={RenderService.getGpuAvailable()}
           />
         );
       case 'audio':
@@ -234,11 +196,14 @@ function AppContent() {
         );
       case 'general':
         return <GeneralSettings onBack={goBack} />;
+      case 'gpu':
+        return <GeneralSettings onBack={goBack} focusGpu />;
       case 'main':
       default:
         return (
           <MainWindow
             onNavigate={navigateTo}
+            onOpenGpuSettings={openGpuSettings}
             videoSettings={videoSettings}
             setVideoSettings={setVideoSettings}
             audioSettings={audioSettings}
@@ -250,7 +215,7 @@ function AppContent() {
             selectedPresetName={selectedPresetName}
             setSelectedPresetName={setSelectedPresetName}
             cliFiles={cliFiles}
-            onCliFilesProcessed={() => setCliFiles([])}
+            onCliFilesProcessed={clearCliFiles}
           />
         );
     }

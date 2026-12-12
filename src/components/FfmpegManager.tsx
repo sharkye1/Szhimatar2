@@ -3,17 +3,11 @@ import { invoke } from '@tauri-apps/api/tauri';
 import { open } from '@tauri-apps/api/dialog';
 import { ffmpegFinder } from '../services/FFmpegFinder';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useSettings } from '../contexts/SettingsContext';
 import { useTauriEvent } from '../hooks/useTauriEvent';
+import { checkFfmpegStatus, saveFFmpegPaths, type FfmpegStatus } from '../utils/ffmpeg';
+import { GpuCompatibilityCheck } from './GpuCompatibilityCheck';
 import '../styles/FfmpegManager.css';
-
-interface FfmpegStatus {
-  ffmpeg_found: boolean;
-  ffprobe_found: boolean;
-  ffmpeg_path: string;
-  ffprobe_path: string;
-  ffmpeg_version: string;
-  ffprobe_version: string;
-}
 
 type SearchStage = 'idle' | 'searching' | 'deep-search-warning' | 'deep-searching' | 'complete' | 'error';
 
@@ -33,8 +27,9 @@ const cleanPath = (path: string): string => {
   return path.replace(/^\\\\\?\\(UNC\\)?/, '');
 };
 
-export function FfmpegManager() {
+export function FfmpegManager({ onContinue }: { onContinue: () => void }) {
   const { t } = useLanguage();
+  const { refreshGpuAvailability } = useSettings();
   const [status, setStatus] = useState<FfmpegStatus | null>(null);
   const [searchStage, setSearchStage] = useState<SearchStage>('idle');
   const [searchMessage, setSearchMessage] = useState('');
@@ -59,14 +54,11 @@ export function FfmpegManager() {
 
   const checkStatus = async () => {
     try {
-      const result = await ffmpegFinder.findFFmpeg(false);
+      const result = await checkFfmpegStatus();
       setStatus({
-        ffmpeg_found: !!result.ffmpeg?.isValid,
-        ffprobe_found: !!result.ffprobe?.isValid,
-        ffmpeg_path: cleanPath(result.ffmpeg?.path || ''),
-        ffprobe_path: cleanPath(result.ffprobe?.path || ''),
-        ffmpeg_version: result.ffmpeg?.version || '',
-        ffprobe_version: result.ffprobe?.version || ''
+        ...result,
+        ffmpeg_path: cleanPath(result.ffmpeg_path),
+        ffprobe_path: cleanPath(result.ffprobe_path),
       });
     } catch (err) {
       console.error('Failed to check FFmpeg status:', err);
@@ -81,9 +73,11 @@ export function FfmpegManager() {
     setFilesChecked(0);
 
     try {
-      // Clear cache to force fresh search
-      ffmpegFinder.clearCache();
       const result = await ffmpegFinder.findFFmpeg(true);
+      if (result.ffmpeg?.isValid) {
+        await saveFFmpegPaths(cleanPath(result.ffmpeg.path), cleanPath(result.ffprobe?.path || ''));
+        void refreshGpuAvailability();
+      }
       
       setStatus({
         ffmpeg_found: !!result.ffmpeg?.isValid,
@@ -112,6 +106,7 @@ export function FfmpegManager() {
 
     try {
       const result = await invoke<FfmpegStatus>('search_ffmpeg_deep');
+      void refreshGpuAvailability();
       // Clean paths from backend result
       setStatus({
         ...result,
@@ -168,6 +163,7 @@ export function FfmpegManager() {
         customFfmpegPath || status?.ffmpeg_path || '',
         customFfprobePath || status?.ffprobe_path || ''
       );
+      void refreshGpuAvailability();
       
       setStatus({
         ffmpeg_found: !!result.ffmpeg?.isValid,
@@ -188,11 +184,8 @@ export function FfmpegManager() {
   const renderStatus = () => {
     if (!status) return null;
 
-    const bothFound = status.ffmpeg_found && status.ffprobe_found;
-    const statusClass = bothFound ? 'status-success' : 'status-warning';
-
     return (
-      <div className={`ffmpeg-status ${statusClass}`}>
+      <div className="ffmpeg-status">
         <div className="status-item">
           <span className={status.ffmpeg_found ? 'status-icon-ok' : 'status-icon-missing'}>
             {status.ffmpeg_found ? '✓' : '✗'}
@@ -242,6 +235,13 @@ export function FfmpegManager() {
             )}
           </div>
         </div>
+
+        {status.ffmpeg_found && (
+          <div className="ffmpeg-gpu-check">
+            <h3>{t('gpuHelp.title')}</h3>
+            <GpuCompatibilityCheck onContinue={onContinue} onFfmpegChanged={() => void checkStatus()} />
+          </div>
+        )}
       </div>
     );
   };

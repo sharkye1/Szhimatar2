@@ -6,33 +6,11 @@ import {
   formatDownloadBytes,
   formatDownloadHeight,
   formatDownloadOptionLabel,
-  normalizeDownloadFormats,
   normalizeProxyUrl,
 } from '../../utils/downloadHelpers';
 import { DEFAULT_APP_SETTINGS } from '../../contexts/SettingsContext';
 
 describe('Download URL Flow and Feedback Helpers', () => {
-  const DEFAULT_DOWNLOAD_FORMATS = [
-    {
-      label: 'MP4 Best',
-      quality: 'bestvideo+bestaudio/best',
-      format: 'mp4',
-      ext: 'mp4',
-      height: null,
-      filesize: null,
-      is_audio_only: false,
-    },
-    {
-      label: 'MP3',
-      quality: 'bestaudio/best',
-      format: 'mp3',
-      ext: 'mp3',
-      height: null,
-      filesize: null,
-      is_audio_only: true,
-    },
-  ];
-
   describe('normalizeInputUrl', () => {
     it('prepends https:// when domain is entered without protocol', () => {
       expect(normalizeInputUrl('youtube.com/watch?v=123')).toBe('https://youtube.com/watch?v=123');
@@ -51,6 +29,12 @@ describe('Download URL Flow and Feedback Helpers', () => {
       expect(normalizeInputUrl(glued)).toBe('https://soundcloud.com/user/track?si=123');
     });
 
+    it('preserves nested embed URLs and signed query parameters', () => {
+      const embed = 'https://player.example/видео?source=https://cdn.example/stream.m3u8&sig=x@y';
+      expect(normalizeInputUrl(embed)).toBe(embed);
+      expect(normalizeInputUrl('видео.рф:8443/запись')).toBe('https://видео.рф:8443/запись');
+    });
+
     it('handles empty string or plain text', () => {
       expect(normalizeInputUrl('')).toBe('');
       expect(normalizeInputUrl('   ')).toBe('');
@@ -63,6 +47,7 @@ describe('Download URL Flow and Feedback Helpers', () => {
       expect(isValidMediaUrl('https://youtube.com/watch?v=123')).toBe(true);
       expect(isValidMediaUrl('http://soundcloud.com/track')).toBe(true);
       expect(isValidMediaUrl('https://vm.tiktok.com/xyz/')).toBe(true);
+      expect(isValidMediaUrl('http://[::1]:8080/stream.m3u8')).toBe(true);
     });
 
     it('rejects invalid or incomplete inputs', () => {
@@ -71,6 +56,7 @@ describe('Download URL Flow and Feedback Helpers', () => {
       expect(isValidMediaUrl('hello world')).toBe(false);
       expect(isValidMediaUrl('ftp://example.com/video')).toBe(false);
       expect(isValidMediaUrl('just-a-word')).toBe(false);
+      expect(isValidMediaUrl('https://example.com:invalid/video')).toBe(false);
     });
   });
 
@@ -97,42 +83,6 @@ describe('Download URL Flow and Feedback Helpers', () => {
     it('handles options without height or size', () => {
       expect(formatDownloadOptionLabel({ label: 'MP4 Best' })).toBe('MP4 Best');
       expect(formatDownloadOptionLabel({ label: 'MP3', height: null, filesize: null })).toBe('MP3');
-    });
-  });
-
-  describe('normalizeDownloadFormats', () => {
-    it('ensures MP4 and MP3 fallback options are present for video sources', () => {
-      const formats = [
-        {
-          label: 'MP4 1080p',
-          quality: '137+140',
-          format: 'mp4',
-          ext: 'mp4',
-          height: 1080,
-          filesize: 1000000,
-          is_audio_only: false,
-        },
-      ];
-      const normalized = normalizeDownloadFormats(formats, DEFAULT_DOWNLOAD_FORMATS);
-      expect(normalized.some((f) => f.format === 'mp4')).toBe(true);
-      expect(normalized.some((f) => f.format === 'mp3')).toBe(true);
-    });
-
-    it('preserves audio-only formats when source is audio only', () => {
-      const audioOnly = [
-        {
-          label: 'Audio (MP3)',
-          quality: 'bestaudio/best',
-          format: 'mp3',
-          ext: 'mp3',
-          height: null,
-          filesize: null,
-          is_audio_only: true,
-        },
-      ];
-      const normalized = normalizeDownloadFormats(audioOnly, DEFAULT_DOWNLOAD_FORMATS);
-      expect(normalized.every((f) => f.is_audio_only)).toBe(true);
-      expect(normalized.some((f) => f.format === 'mp3')).toBe(true);
     });
   });
 

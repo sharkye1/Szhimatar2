@@ -103,6 +103,11 @@ export interface RenderQueueState {
   gpuAvailable: boolean;
 }
 
+interface RenderInputMetadata {
+  durationSeconds: number;
+  inputSizeBytes: number;
+}
+
 export type RenderEventCallback = (jobs: RenderJob[]) => void;
 
 export interface JobProgressData {
@@ -1273,75 +1278,36 @@ class RenderServiceImpl {
    * Add files to render queue
    */
   public async addToQueue(filePaths: string[], skipDuplicates = false): Promise<RenderJob[]> {
+    let inputPaths = filePaths;
+    if (skipDuplicates) {
+      const seen = this.getQueuedPathKeys();
+      inputPaths = filePaths.filter((inputPath) => {
+        const key = videoPathKey(inputPath);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    }
+    if (inputPaths.length === 0) return [];
+
+    const metadata = await this.getInputMetadata(inputPaths);
+    // Recheck because another import may have added jobs while this batch was probing.
+    const queuedPaths = skipDuplicates ? this.getQueuedPathKeys() : undefined;
     const newJobs: RenderJob[] = [];
 
-    for (const inputPath of filePaths) {
-      const key = skipDuplicates ? videoPathKey(inputPath) : '';
-      const alreadyQueued = () => this.getJobs().some((job) =>
-        videoPathKey(job.inputPath) === key || videoPathKey(job.outputPath) === key
-      );
-      if (skipDuplicates && alreadyQueued()) continue;
-      const jobId = `job_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-      const fileName = inputPath.split(/[\\/]/).pop() || inputPath;
+    for (const [index, inputPath] of inputPaths.entries()) {
+      const key = videoPathKey(inputPath);
+      if (queuedPaths?.has(key)) continue;
       const outputPath = this.generateOutputPath(inputPath);
-
-      // Get video duration
-      let durationSeconds = 0;
-      try {
-        durationSeconds = await invoke<number>('get_video_duration', { inputPath });
-      } catch (error) {
-        console.warn('[RenderService] Could not get duration for:', inputPath, error);
-      }
-
-      // Get source file size for before/after comparisons
-      let inputSizeBytes = 0;
-      try {
-        inputSizeBytes = await invoke<number>('get_file_size_bytes', { inputPath });
-      } catch (error) {
-        console.warn('[RenderService] Could not get file size for:', inputPath, error);
-      }
-      const inputSize = inputSizeBytes > 0
-        ? this.parseFileSize(`${inputSizeBytes}b`).formatted
-        : '—';
-
-      const isGif = this.videoSettings?.targetFormat === 'gif' || outputPath.toLowerCase().endsWith('.gif');
-      const lastDot = fileName.lastIndexOf('.');
-      const sourceExtension = lastDot > 0 ? fileName.substring(lastDot + 1).toLowerCase() : 'mp4';
-      const targetExtension = isGif ? 'gif' : (outputPath.split('.').pop()?.toLowerCase() || 'mp4');
-
-      const job: RenderJob = {
-        id: jobId,
-        inputPath,
-        outputPath,
-        fileName,
-        inputSize,
-        inputSizeBytes,
-        status: 'pending',
-        progress: 0,
-        eta: 0,
-        etaFormatted: '--:--:--',
-        durationSeconds,
-        currentTime: 0,
-        fps: 0,
-        speed: 0,
-        bitrate: '',
-        frame: 0,
-        outputSize: '—',
-        outputSizeBytes: 0,
-        trimStartSec: 0,
-        trimEndSec: durationSeconds > 0 ? durationSeconds : 0,
-        targetFormat: isGif ? 'gif' : 'video',
-        sourceExtension,
-        targetExtension,
-      };
-
-      if (skipDuplicates && alreadyQueued()) continue;
-      this.jobs.set(jobId, job);
-      this.scheduler.enqueue(jobId);
+      const job = this.createRenderJob(inputPath, outputPath, metadata[index]);
+      this.jobs.set(job.id, job);
+      this.scheduler.enqueue(job.id);
+      queuedPaths?.add(key);
+      queuedPaths?.add(videoPathKey(outputPath));
       newJobs.push(job);
     }
 
-    this.notifyListeners();
+    if (newJobs.length > 0) this.notifyListeners();
     return newJobs;
   }
 
@@ -1354,30 +1320,49 @@ class RenderServiceImpl {
     trimStartSec?: number,
     trimEndSec?: number,
   ): Promise<RenderJob> {
-    const jobId = `job_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const [metadata] = await this.getInputMetadata([inputPath]);
+    const job = this.createRenderJob(inputPath, outputPath, metadata);
+    if (job.durationSeconds > 0 && typeof trimStartSec === 'number' && typeof trimEndSec === 'number') {
+      const normalized = this.normalizeTrimRange(job.durationSeconds, trimStartSec, trimEndSec);
+      job.trimStartSec = normalized.start;
+      job.trimEndSec = normalized.end;
+    }
+
+    this.jobs.set(job.id, job);
+    this.scheduler.enqueue(job.id);
+    this.notifyListeners();
+    return job;
+  }
+
+  private getQueuedPathKeys(): Set<string> {
+    const paths = new Set<string>();
+    for (const job of this.jobs.values()) {
+      paths.add(videoPathKey(job.inputPath));
+      paths.add(videoPathKey(job.outputPath));
+    }
+    return paths;
+  }
+
+  private async getInputMetadata(inputPaths: string[]): Promise<RenderInputMetadata[]> {
+    try {
+      return await invoke<RenderInputMetadata[]>('get_render_input_metadata', { inputPaths });
+    } catch (error) {
+      console.warn('[RenderService] Could not read render input metadata:', error);
+      return [];
+    }
+  }
+
+  private createRenderJob(inputPath: string, outputPath: string, metadata?: RenderInputMetadata): RenderJob {
     const fileName = inputPath.split(/[\\/]/).pop() || inputPath;
-
-    // Get video duration
-    let durationSeconds = 0;
-    try {
-      durationSeconds = await invoke<number>('get_video_duration', { inputPath });
-    } catch (error) {
-      console.warn('[RenderService] Could not get duration for:', inputPath, error);
-    }
-
-    // Get source file size for before/after comparisons
-    let inputSizeBytes = 0;
-    try {
-      inputSizeBytes = await invoke<number>('get_file_size_bytes', { inputPath });
-    } catch (error) {
-      console.warn('[RenderService] Could not get file size for:', inputPath, error);
-    }
+    const { inputSizeBytes = 0, durationSeconds = 0 } = metadata ?? {};
     const inputSize = inputSizeBytes > 0
       ? this.parseFileSize(`${inputSizeBytes}b`).formatted
       : '—';
+    const isGif = this.videoSettings?.targetFormat === 'gif' || outputPath.toLowerCase().endsWith('.gif');
+    const lastDot = fileName.lastIndexOf('.');
 
-    const job: RenderJob = {
-      id: jobId,
+    return {
+      id: `job_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`,
       inputPath,
       outputPath,
       fileName,
@@ -1396,22 +1381,11 @@ class RenderServiceImpl {
       outputSize: '—',
       outputSizeBytes: 0,
       trimStartSec: 0,
-      trimEndSec: durationSeconds > 0 ? durationSeconds : 0,
-      targetFormat: (this.videoSettings?.targetFormat === 'gif' || outputPath.toLowerCase().endsWith('.gif')) ? 'gif' : 'video',
-      sourceExtension: fileName.lastIndexOf('.') > 0 ? fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase() : 'mp4',
-      targetExtension: (this.videoSettings?.targetFormat === 'gif' || outputPath.toLowerCase().endsWith('.gif')) ? 'gif' : (outputPath.split('.').pop()?.toLowerCase() || 'mp4'),
+      trimEndSec: durationSeconds,
+      targetFormat: isGif ? 'gif' : 'video',
+      sourceExtension: lastDot > 0 ? fileName.substring(lastDot + 1).toLowerCase() : 'mp4',
+      targetExtension: isGif ? 'gif' : (outputPath.split('.').pop()?.toLowerCase() || 'mp4'),
     };
-
-    if (durationSeconds > 0 && typeof trimStartSec === 'number' && typeof trimEndSec === 'number') {
-      const normalized = this.normalizeTrimRange(durationSeconds, trimStartSec, trimEndSec);
-      job.trimStartSec = normalized.start;
-      job.trimEndSec = normalized.end;
-    }
-
-    this.jobs.set(jobId, job);
-    this.scheduler.enqueue(jobId);
-    this.notifyListeners();
-    return job;
   }
 
   /**
@@ -1734,7 +1708,7 @@ function splitFfmpegArgs(args: string[]): { inputArgs: string[]; outputArgs: str
    */
   private handleProgressUpdate(progress: RenderProgress): void {
     const job = this.jobs.get(progress.job_id);
-    if (!job) return;
+    if (!job || (job.status !== 'processing' && job.status !== 'paused')) return;
 
     job.progress = Math.min(100, progress.progress_percent);
     job.eta = progress.eta_seconds;
@@ -1791,7 +1765,7 @@ function splitFfmpegArgs(args: string[]): { inputArgs: string[]; outputArgs: str
   }
 
   /**
-   * Flush pending progress updates to dedicated and global listeners
+   * Flush pending progress updates to the affected rows.
    */
   private flushProgressUpdates(): void {
     this.pendingJobProgress.forEach((data, jobId) => {
@@ -1811,7 +1785,6 @@ function splitFfmpegArgs(args: string[]): { inputArgs: string[]; outputArgs: str
       }
     });
     this.pendingJobProgress.clear();
-    this.notifyListeners();
   }
 
   /**
@@ -2309,9 +2282,9 @@ function splitFfmpegArgs(args: string[]): { inputArgs: string[]; outputArgs: str
   /**
    * Get current queue state
    */
-  public getState(): RenderQueueState {
+  public getState(jobs = this.getJobs()): RenderQueueState {
     return {
-      jobs: this.getJobs(),
+      jobs,
       isProcessing: this.isProcessing,
       isPaused: this.isPaused,
       currentJobId: this.currentJobId,
@@ -2339,32 +2312,30 @@ function splitFfmpegArgs(args: string[]): { inputArgs: string[]; outputArgs: str
    * Returns all jobs in a consistent order: processing first, then pending (queue order), then completed/error
    */
   public getJobs(): RenderJob[] {
-    const allJobs = Array.from(this.jobs.values());
-    
-    // Sort: processing jobs first, then pending in queue order, then completed/error
     const processing: RenderJob[] = [];
-    const pending: RenderJob[] = [];
+    const pending = new Map<string, RenderJob>();
     const finished: RenderJob[] = [];
     
-    for (const job of allJobs) {
+    for (const job of this.jobs.values()) {
       if (job.status === 'processing' || job.status === 'paused') {
         processing.push(job);
       } else if (job.status === 'pending') {
-        pending.push(job);
+        pending.set(job.id, job);
       } else {
         finished.push(job);
       }
     }
     
-    // Sort pending by queue order
-    const queueOrder = this.scheduler.getQueue();
-    pending.sort((a, b) => {
-      const aIdx = queueOrder.indexOf(a.id);
-      const bIdx = queueOrder.indexOf(b.id);
-      return aIdx - bIdx;
-    });
-    
-    return [...processing, ...pending, ...finished];
+    const orderedPending: RenderJob[] = [];
+    for (const id of this.scheduler.getQueue()) {
+      const job = pending.get(id);
+      if (job) {
+        orderedPending.push(job);
+        pending.delete(id);
+      }
+    }
+
+    return [...processing, ...pending.values(), ...orderedPending, ...finished];
   }
 }
 
