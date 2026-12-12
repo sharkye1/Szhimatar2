@@ -10,6 +10,7 @@ import { Suspense, lazy } from 'react';
 import RenderJobItem from '../components/RenderJobItem';
 import DownloadJobItem from '../components/DownloadJobItem';
 import { RecentVideosPanel } from '../components/RecentVideosPanel';
+import { GpuFallbackNotice } from '../components/GpuCompatibilityCheck';
 import TimeRangeEditor from '../components/TimeRangeEditor';
 import useRenderQueue from '../hooks/useRenderQueue';
 import useDownloadQueue from '../hooks/useDownloadQueue';
@@ -147,6 +148,7 @@ type Screen = 'main' | 'video' | 'audio' | 'general';
 
 interface MainWindowProps {
   onNavigate: (screen: Screen) => void;
+  onOpenGpuSettings: () => void;
   videoSettings: VideoSettings;
   setVideoSettings: React.Dispatch<React.SetStateAction<VideoSettings>>;
   audioSettings: AudioSettings;
@@ -201,6 +203,7 @@ const formatDurationCompact = (seconds: number): string => {
 
 const MainWindow: React.FC<MainWindowProps> = ({
   onNavigate,
+  onOpenGpuSettings,
   videoSettings,
   setVideoSettings,
   audioSettings,
@@ -1494,6 +1497,8 @@ const MainWindow: React.FC<MainWindowProps> = ({
 
         </div>
         {/* ══════════════════════════════════════════════════════ */}
+
+        <GpuFallbackNotice onOpenSettings={onOpenGpuSettings} />
 
         {/* ── EMPTY STATE (shown when no jobs and no downloads) ── */}
         {jobs.length === 0 && downloadQueue.length === 0 ? (

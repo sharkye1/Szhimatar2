@@ -19,6 +19,7 @@ use process_manager::PROCESS_MANAGER;
 mod yt_dlp_manager;
 mod proxy_manager;
 mod preview;
+mod nvenc_search;
 mod recent_videos;
 mod updater;
 
@@ -224,37 +225,44 @@ pub(crate) fn save_settings(settings: Settings) -> Result<(), String> {
     fs::write(&settings_path, content).map_err(|e| e.to_string())
 }
 
-/// Check GPU/VideoToolbox compatibility and persist result in settings.json
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GpuCompatibility {
+    available: bool,
+    ffmpeg_ready: bool,
+    diagnostic: Option<String>,
+}
+
+/// Check GPU/VideoToolbox compatibility with the configured FFmpeg.
 /// WARNING: This can be overridden for UI testing, but actual FFmpeg rendering
 /// will still use real hardware capabilities
 #[tauri::command]
-async fn check_gpu_compatibility() -> Result<bool, String> {
+async fn check_gpu_compatibility() -> Result<GpuCompatibility, String> {
     // Check for override first (for UI testing only)
     if let Some(override_config) = load_hardware_override() {
         println!(
             "[HARDWARE OVERRIDE] GPU Available: {}",
             override_config.gpu_available
         );
-        return Ok(override_config.gpu_available);
+        return Ok(GpuCompatibility {
+            available: override_config.gpu_available,
+            ffmpeg_ready: true,
+            diagnostic: None,
+        });
     }
 
     let config = load_ffmpeg_config();
-    let ffmpeg_path = if !config.ffmpeg_path.trim().is_empty() {
-        config.ffmpeg_path.clone()
-    } else {
-        find_binary_in_path("ffmpeg")
-            .or_else(|| search_standard_dirs("ffmpeg"))
-            .map(|p| p.to_string_lossy().to_string())
-            .unwrap_or_default()
-    };
-
-    if ffmpeg_path.trim().is_empty() {
-        return Err("FFmpeg path not configured".to_string());
+    let ffmpeg_path = config.ffmpeg_path.trim();
+    if ffmpeg_path.is_empty() {
+        return Ok(GpuCompatibility::default());
     }
 
-    // Fast async execution using tokio::process::Command
-    let mut cmd = tokio::process::Command::new(&ffmpeg_path);
-    cmd.args(["-hide_banner", "-encoders"]);
+    probe_gpu_encoder(std::path::Path::new(ffmpeg_path), true).await
+}
+
+fn ffmpeg_probe_command(path: &std::path::Path) -> tokio::process::Command {
+    let mut cmd = tokio::process::Command::new(path);
+    cmd.kill_on_drop(true);
 
     #[cfg(target_os = "windows")]
     {
@@ -262,27 +270,68 @@ async fn check_gpu_compatibility() -> Result<bool, String> {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let output = cmd
-        .output()
-        .await
-        .map_err(|e| format!("Failed to run ffmpeg: {}", e))?;
+    cmd
+}
 
-    let stdout = String::from_utf8_lossy(&output.stdout).to_lowercase();
+async fn probe_gpu_encoder(path: &std::path::Path, log_failure: bool) -> Result<GpuCompatibility, String> {
+    let mut cmd = ffmpeg_probe_command(path);
+    cmd.args(["-nostdin", "-hide_banner"]);
 
     #[cfg(target_os = "macos")]
-    let gpu_available = stdout.contains("h264_videotoolbox")
-        || stdout.contains("hevc_videotoolbox")
-        || stdout.contains("videotoolbox");
+    cmd.arg("-encoders");
+
+    // The encoder list reports build-time support. Only encoding can verify the NVENC driver.
+    #[cfg(not(target_os = "macos"))]
+    cmd.args([
+        "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=128x128:r=30", "-frames:v",
+        "1", "-c:v", "h264_nvenc", "-f", "null", "-",
+    ]);
+
+    let output = tokio::time::timeout(std::time::Duration::from_secs(5), cmd.output())
+        .await
+        .map_err(|_| "FFmpeg GPU check timed out".to_string())?
+        .map_err(|e| format!("Failed to run ffmpeg: {}", e))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let details = stderr
+            .lines()
+            .filter(|line| !line.trim().is_empty())
+            .take(2)
+            .map(|line| {
+                line.strip_prefix('[')
+                    .and_then(|line| line.split_once("] "))
+                    .map_or(line, |(_, message)| message)
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        if log_failure {
+            let _ = write_log(format!(
+                "FFmpeg GPU check failed ({}): {}",
+                output.status,
+                details.replace('\n', " | ")
+            ));
+        }
+        return Ok(GpuCompatibility {
+            available: false,
+            ffmpeg_ready: true,
+            diagnostic: (!details.is_empty()).then_some(details),
+        });
+    }
+
+    #[cfg(target_os = "macos")]
+    let gpu_available = String::from_utf8_lossy(&output.stdout)
+        .to_ascii_lowercase()
+        .contains("videotoolbox");
 
     #[cfg(not(target_os = "macos"))]
-    let gpu_available = stdout.contains("nvenc");
+    let gpu_available = true;
 
-    // Persist in settings
-    let mut settings = load_settings().unwrap_or_default();
-    settings.gpu_available = gpu_available;
-    let _ = save_settings(settings);
-
-    Ok(gpu_available)
+    Ok(GpuCompatibility {
+        available: gpu_available,
+        ffmpeg_ready: true,
+        diagnostic: None,
+    })
 }
 
 /// Detect hardware information (CPU and GPU vendors)
@@ -1090,15 +1139,8 @@ fn find_next_to_app(binary_name: &str) -> Option<PathBuf> {
     None
 }
 
-/// Search standard directories (fast search)
-fn search_standard_dirs(binary_name: &str) -> Option<PathBuf> {
-    let exe_name = if cfg!(windows) {
-        format!("{}.exe", binary_name)
-    } else {
-        binary_name.to_string()
-    };
-
-    let standard_dirs = if cfg!(windows) {
+fn standard_binary_dirs() -> Vec<PathBuf> {
+    if cfg!(windows) {
         vec![
             PathBuf::from("C:\\ffmpeg\\bin"),
             PathBuf::from("C:\\ffmpeg"),
@@ -1118,9 +1160,18 @@ fn search_standard_dirs(binary_name: &str) -> Option<PathBuf> {
             dirs::desktop_dir().unwrap_or_default(),
             dirs::home_dir().unwrap_or_default().join("ffmpeg"),
         ]
+    }
+}
+
+/// Search standard directories (fast search)
+fn search_standard_dirs(binary_name: &str) -> Option<PathBuf> {
+    let exe_name = if cfg!(windows) {
+        format!("{}.exe", binary_name)
+    } else {
+        binary_name.to_string()
     };
 
-    for dir in standard_dirs {
+    for dir in standard_binary_dirs() {
         if !dir.exists() {
             continue;
         }
@@ -2828,6 +2879,9 @@ fn main() {
             check_ffmpeg_status,
             search_ffmpeg_fast,
             search_ffmpeg_deep,
+            nvenc_search::find_compatible_ffmpeg,
+            nvenc_search::cancel_compatible_ffmpeg_search,
+            nvenc_search::use_compatible_ffmpeg,
             set_ffmpeg_paths,
             search_ffmpeg_single,
             resolve_absolute_path,
@@ -2994,25 +3048,6 @@ mod tests {
         let (vendor, brand) = parse_cpu_brand_string("QuantumSuperChip 9000");
         assert_eq!(vendor, "unknown");
         assert_eq!(brand, "QuantumSuperChip 9000");
-    }
-
-    #[test]
-    fn test_gpu_acceleration_detection_parsing() {
-        let macos_stdout = "
- V....D h264_videotoolbox    VideoToolbox H.264 Encoder (codec h264)
- V....D hevc_videotoolbox    VideoToolbox H.265 Encoder (codec hevc)
-        ";
-        assert!(
-            macos_stdout.contains("videotoolbox")
-                || macos_stdout.contains("h264_videotoolbox")
-                || macos_stdout.contains("hevc_videotoolbox")
-        );
-
-        let windows_stdout = "
- V..... h264_nvenc           NVIDIA NVENC H.264 encoder (codec h264)
- V..... hevc_nvenc           NVIDIA NVENC hevc encoder (codec hevc)
-        ";
-        assert!(windows_stdout.contains("nvenc"));
     }
 
     #[test]

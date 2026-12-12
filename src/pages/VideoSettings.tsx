@@ -3,8 +3,9 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { AudioSettings, VideoSettings as VideoSettingsType, WatermarkSettings as WatermarkSettingsType, DEFAULT_GIF_SETTINGS } from '../types/index';
 import PreviewPanel from '../components/PreviewPanel';
+import { GpuFallbackNotice } from '../components/GpuCompatibilityCheck';
 import WatermarkEditor from '../components/WatermarkEditor';
-import { useFirstPreviewJob } from '../hooks/useRenderQueue';
+import { useFirstPreviewJob, useRenderQueue } from '../hooks/useRenderQueue';
 import { validateVideoSettings } from '../utils/videoValidation';
 import { isMacOS } from '../utils/platform';
 import { 
@@ -27,27 +28,26 @@ import '../styles/SettingsWindow.css';
 
 interface VideoSettingsProps {
   onBack: () => void;
+  onOpenGpuSettings: () => void;
   settings: VideoSettingsType;
   audioSettings: AudioSettings;
   setSettings: React.Dispatch<React.SetStateAction<VideoSettingsType>>;
   watermarkSettings: WatermarkSettingsType;
   setWatermarkSettings: React.Dispatch<React.SetStateAction<WatermarkSettingsType>>;
-  renderMode?: 'cpu' | 'gpu' | 'duo';
-  gpuAvailable?: boolean;
 }
 
 const VideoSettings: React.FC<VideoSettingsProps> = ({ 
   onBack, 
+  onOpenGpuSettings,
   settings, 
   audioSettings,
   setSettings,
   watermarkSettings,
   setWatermarkSettings,
-  renderMode = 'cpu',
-  gpuAvailable = false,
 }) => {
   const { t, isEmp } = useLanguage();
   const { theme } = useTheme();
+  const { renderMode, gpuAvailable } = useRenderQueue();
   const [expandedSection, setExpandedSection] = useState<'crf' | null>(null);
   const [showPreview, setShowPreview] = useState(() => !window.matchMedia('(max-width: 760px)').matches);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -317,10 +317,10 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
 
       <div className="video-settings-layout">
         <div className="settings-content">
-          <div className="video-settings-extended">
+          <div className="video-settings-extended settings-sections">
           
             {/* Active Render Mode Banner */}
-            <div className="mode-info-card">
+            <div className="mode-info">
               {!isMac && effectiveRenderMode === 'duo' && (
                 <>
                   <div className="mode-info-badge duo">
@@ -358,6 +358,8 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
               )}
             </div>
 
+            {!isGifMode && settings.codec !== 'copy' && <GpuFallbackNotice onOpenSettings={onOpenGpuSettings} />}
+
             {/* Validation Warnings Box */}
             {validation.warnings.length > 0 && !isGifMode && (
               <div className="validation-warning-box">
@@ -374,7 +376,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
             )}
 
             {/* Output Format Switcher (Video vs GIF) */}
-            <div className="setting-group" style={{ marginBottom: '4px' }}>
+            <div className="setting-group">
               <label style={{ fontWeight: 600, marginBottom: '4px', display: 'block' }}>
                 {t('videoSettings.targetFormat')}
               </label>
@@ -440,13 +442,10 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
               <>
                 <div
                   style={{
-                    padding: '10px 14px',
-                    borderRadius: '8px',
+                    paddingInline: '12px',
                     background: `${theme.colors.warning}15`,
-                    border: `1px solid ${theme.colors.warning}40`,
                     color: theme.colors.text,
                     fontSize: '0.85rem',
-                    marginBottom: '16px',
                     lineHeight: 1.4,
                   }}
                 >
@@ -455,7 +454,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
 
                 {/* GIF Width & FPS */}
                 <div className="setting-row">
-                  <div className="setting-group flex-1">
+                  <div className="setting-group">
                     <label>{t('videoSettings.gifWidth')}</label>
                     <select
                       value={currentGifSettings.width}
@@ -467,7 +466,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     </select>
                   </div>
 
-                  <div className="setting-group flex-1">
+                  <div className="setting-group">
                     <label>{t('videoSettings.gifFps')}</label>
                     <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                       <input
@@ -530,7 +529,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                       </span>
                     )}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: '6px' }}>
+                  <div className="video-choice-grid">
                     <button
                       type="button"
                       className={`segmented-btn ${settings.contentType === 'standard' ? 'active' : ''}`}
@@ -591,7 +590,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                 {/* Rate Control Mode (CRF vs VBR vs Constrained CRF vs CBR) */}
                 <div className="setting-group">
                   <label style={{ fontWeight: 600 }}>{t('videoSettings.rateControlMode')}</label>
-                  <div className="segmented-control">
+                  <div className="video-choice-grid segmented-control">
                     <button
                       type="button"
                       className={`segmented-btn ${rateControlMode === 'crf' ? 'active' : ''}`}
@@ -629,7 +628,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
 
                 {/* Resolution & Bitrate parameters */}
                 <div className="setting-row">
-                  <div className="setting-group flex-1">
+                  <div className="setting-group">
                     <label>{t('videoSettings.resolution')}</label>
                     <select
                       value={settings.resolution}
@@ -643,7 +642,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
 
                   {/* Conditional Bitrate input for VBR / CBR / Constrained CRF */}
                   {(rateControlMode === 'vbr' || rateControlMode === 'cbr' || rateControlMode === 'constrained_crf') && (
-                    <div className="setting-group flex-1">
+                    <div className="setting-group">
                       <label>
                         {rateControlMode === 'constrained_crf' 
                           ? t('videoSettings.maxBitrate') 
@@ -663,7 +662,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
 
                 {/* Aspect Ratio & FPS */}
                 <div className="setting-row">
-                  <div className="setting-group flex-1">
+                  <div className="setting-group">
                     <label>{t('videoSettings.aspectRatio')}</label>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                       <select
@@ -686,7 +685,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                       </label>
                     </div>
                   </div>
-                  <div className="setting-group flex-1">
+                  <div className="setting-group">
                     <label>{t('videoSettings.fps')}</label>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                       <div style={{ display: 'flex', flex: 1, gap: '6px', alignItems: 'center' }}>
@@ -736,7 +735,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                 {/* CRF & Preset Controls */}
                 <div className="setting-row">
                   {(rateControlMode === 'crf' || rateControlMode === 'constrained_crf') && (
-                    <div className="setting-group flex-1">
+                    <div className="setting-group">
                       <div className="setting-label-with-help">
                         <label>{t('videoSettings.crf')}</label>
                         <button
@@ -762,7 +761,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     </div>
                   )}
 
-                  <div className="setting-group flex-1">
+                  <div className="setting-group">
                     <label>{t('videoSettings.preset')}</label>
                     <select
                       value={settings.preset}
@@ -784,13 +783,13 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
 
                 {/* CRF Help */}
                 {expandedSection === 'crf' && (
-                  <div className="help-section">
+                  <div className="setting-help">
                     <p>{t('videoSettings.crfHint')}</p>
                   </div>
                 )}
 
                 {/* Advanced Compression Accordion */}
-                <div style={{ marginTop: '4px' }}>
+                <div>
                   <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                     <button
                       type="button"
@@ -832,7 +831,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
 
                   {/* Beginner-friendly Advanced Options Help Card */}
                   {showAdvancedHelp && !isEmp && (
-                    <div className="advanced-help-card">
+                    <div className="advanced-help">
                       <div className="advanced-help-header">
                         <span style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <Info size={18} strokeWidth={2} />
@@ -938,10 +937,10 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                   )}
 
                   {showAdvanced && (
-                    <div className="advanced-options-card">
+                    <div className="advanced-options">
                       {/* GOP Keyframe Interval */}
                       <div className="setting-row">
-                        <div className="advanced-field flex-1">
+                        <div className="advanced-field">
                           <label>{t('videoSettings.gopSize')}</label>
                           <select
                             value={settings.gopSize || 'auto'}
@@ -956,7 +955,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                         </div>
 
                         {/* Pixel Format */}
-                        <div className="advanced-field flex-1">
+                        <div className="advanced-field">
                           <label>{t('videoSettings.pixelFormat')}</label>
                           <select
                             value={settings.pixelFormat || 'yuv420p'}
@@ -970,7 +969,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
 
                       {/* Tuning & AQ */}
                       <div className="setting-row">
-                        <div className="advanced-field flex-1">
+                        <div className="advanced-field">
                           <label>{t('videoSettings.tune')}</label>
                           <select
                             value={settings.tune || 'none'}
@@ -985,7 +984,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                           </select>
                         </div>
 
-                        <div className="advanced-field flex-1">
+                        <div className="advanced-field">
                           <label>{t('videoSettings.aqMode')}</label>
                           <select
                             value={settings.aqModeCpu || 'autovariance'}
@@ -1001,7 +1000,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
 
                       {/* HW Decoding & B-Frames */}
                       <div className="setting-row">
-                        <div className="advanced-field flex-1">
+                        <div className="advanced-field">
                           <label>{t('videoSettings.hwaccel')}</label>
                           <select
                             value={effectiveHwaccel}
@@ -1026,7 +1025,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                           </select>
                         </div>
 
-                        <div className="advanced-field flex-1">
+                        <div className="advanced-field">
                           <label>{t('videoSettings.bFrames')}</label>
                           <select
                             value={settings.bFrames !== undefined ? settings.bFrames.toString() : '3'}
@@ -1067,7 +1066,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
 
             {/* Transform Controls */}
             <div className="setting-row">
-              <div className="setting-group flex-1">
+              <div className="setting-group">
                 <label>{t('videoSettings.rotation')}</label>
                 <select
                   value={settings.rotation}
@@ -1080,7 +1079,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                 </select>
               </div>
 
-              <div className="setting-group flex-1">
+              <div className="setting-group">
                 <label>{t('videoSettings.flip')}</label>
                 <select
                   value={settings.flip}
