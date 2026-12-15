@@ -3,158 +3,129 @@
 }
 
 .ffmpeg-manager h2 {
-    margin-bottom: 20px;
+    margin: 0 0 12px;
+    font-size: 1.15rem;
     color: var(--color-text);
 }
 
-.ffmpeg-status {
-    margin-bottom: 20px;
+.ffmpeg-manager .ffmpeg-status {
+    display: grid;
+    gap: 10px;
+    margin-bottom: 12px;
 }
 
-.status-item {
-    display: flex;
-    gap: 12px;
-    margin-bottom: 16px;
-    align-items: flex-start;
+.ffmpeg-manager .status-item {
+    display: grid;
+    grid-template-columns: 72px minmax(0, 1fr);
+    gap: 3px 8px;
+    align-items: baseline;
+    overflow-wrap: anywhere;
 }
 
-.status-item:last-child {
-    margin-bottom: 0;
+.ffmpeg-manager .status-found {
+    color: var(--color-success, #4caf50);
+    font-size: 0.9em;
 }
 
-.status-icon-ok {
-    color: #4caf50;
-    font-size: 24px;
-    font-weight: bold;
+.ffmpeg-manager .status-missing {
+    color: var(--color-error, #e36565);
 }
 
-.status-icon-missing {
-    color: #f44336;
-    font-size: 24px;
-    font-weight: bold;
-}
-
-.status-found {
-    color: #4caf50;
-    font-weight: bold;
-}
-
-.status-missing {
-    color: #f44336;
-    font-weight: bold;
-}
-
-.status-path {
-    font-size: 12px;
-    color: var(--color-text-muted);
-    margin-top: 4px;
-    word-break: break-all;
-}
-
-.status-version {
-    font-size: 11px;
-    color: var(--color-text-muted);
-    margin-top: 2px;
-    font-style: italic;
-}
-
-.ffmpeg-gpu-check {
-    padding-top: 12px;
-    border-top: 1px solid var(--settings-divider);
-}
-
-.ffmpeg-gpu-check h3 {
-    margin: 0 0 6px;
-}
-
-.search-section {
-    padding-block: 14px;
-    border-top: 1px solid var(--settings-divider);
-    text-align: center;
-}
-
-.search-section p {
-    margin-bottom: 16px;
-}
-
-.search-progress {
-    background: var(--color-surface);
-    padding: 30px;
-    text-align: center;
-    margin-bottom: 20px;
-}
-
-.search-progress.deep {
-    background: rgba(255, 152, 0, 0.1);
-}
-
-.spinner {
-    border: 3px solid var(--color-surface);
-    border-top: 3px solid var(--color-primary);
-    border-radius: 50%;
-    width: 40px;
-    height: 40px;
-    animation: spin 1s linear infinite;
-    margin: 0 auto 16px;
-}
-
-.spinner.large {
-    width: 60px;
-    height: 60px;
-    border-width: 4px;
-}
-
-@keyframes spin {
-    0% {
-        transform: rotate(0deg);
-    }
-
-    100% {
-        transform: rotate(360deg);
-    }
-}
-
-.files-checked {
-    font-size: 14px;
-    color: var(--color-text-muted);
-    margin-top: 8px;
-}
-
-.deep-warning {
+.ffmpeg-manager .status-path {
+    grid-column: 2;
     font-size: 13px;
-    color: #ff9800;
-    margin-top: 12px;
-    font-style: italic;
+    line-height: 1.45;
+    color: var(--color-textSecondary, var(--color-text));
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    user-select: text;
 }
 
-.warning-box {
-    background: #fff3cd;
-    color: #856404;
-    padding: 20px;
-    margin-bottom: 20px;
+.ffmpeg-manager .gpu-check {
+    border-top: 1px solid var(--settings-divider);
+    padding-block: 12px;
 }
 
-.warning-box h3 {
-    margin-top: 0;
+.ffmpeg-manager .gpu-check-actions {
+    margin: 14px 0;
+}
+
+.ffmpeg-manager .deep-confirm {
+    padding: 10px 12px 1px;
+    background: var(--color-surface);
+    border-inline-start: 2px solid var(--color-primary);
     margin-bottom: 12px;
 }
 
-.warning-box p {
-    margin-bottom: 12px;
+.deep-search-progress {
+    padding-block: 12px;
 }
 
-.warning-actions {
+.deep-search-progress p {
+    margin: 0 0 10px;
+    line-height: 1.45;
+}
+
+.deep-search-bar {
+    position: relative;
+    width: 100%;
+    height: 12px;
+}
+
+.deep-search-bar progress {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+}
+
+.deep-search-track {
+    height: 100%;
+    overflow: hidden;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-text) 18%, transparent);
+}
+
+.deep-search-track::after {
+    content: '';
+    display: block;
+    width: 32%;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-primary);
+    animation: deep-search-sweep 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes deep-search-sweep {
+    from { transform: translateX(0); }
+    to { transform: translateX(212.5%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .deep-search-track::after { animation: none; }
+}
+
+.deep-search-counts {
     display: flex;
-    gap: 12px;
-    margin-top: 16px;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    margin-top: 8px;
+    color: var(--color-textSecondary, var(--color-text));
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
 }
 
-.search-complete {
-    background: #d4edda;
-    color: #155724;
-    padding: 20px;
-    margin-bottom: 20px;
-    text-align: center;
+.ffmpeg-manager > p {
+    margin: 12px 0;
+}
+
+.ffmpeg-manager .ffmpeg-search-hint {
+    max-width: 70ch;
+    margin: -4px 0 14px;
+    color: var(--color-textSecondary, var(--color-text));
+    font-size: 13px;
+    line-height: 1.45;
 }
 
 .manual-section {
@@ -162,9 +133,13 @@
     border-top: 1px solid var(--settings-divider);
 }
 
-.manual-section h3 {
-    margin-top: 0;
-    margin-bottom: 12px;
+.ffmpeg-manager .manual-section summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.ffmpeg-manager .manual-section .help-text {
+    margin-top: 10px;
 }
 
 .help-text {
@@ -220,7 +195,7 @@
 
 .btn-primary {
     background: var(--color-primary);
-    color: white;
+    color: var(--color-on-primary, white);
 }
 
 .btn-primary:hover:not(:disabled) {
@@ -253,8 +228,9 @@
 }
 
 .btn-browse {
-    background: var(--color-accent);
-    color: white;
+    background: var(--color-surface);
+    color: var(--color-text);
+    border: 1px solid var(--color-border);
     white-space: nowrap;
 }
 
@@ -297,4 +273,59 @@
 
 .help-section a:hover {
     text-decoration: underline;
+}
+
+.ffmpeg-manager .ffmpeg-heading {
+    display: flex;
+    align-items: baseline;
+    gap: 6px 16px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+.ffmpeg-manager .ffmpeg-heading h2 { margin: 0; }
+.ffmpeg-heading > span, .binary-size, .build-path {
+    color: var(--color-textSecondary, var(--color-text));
+    font-weight: 400;
+    font-size: 13px;
+    line-height: 1.45;
+}
+.binary-size { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.build-list {
+    border-top: 1px solid var(--settings-divider);
+    padding-block: 14px;
+}
+.build-list summary { cursor: pointer; font-weight: 600; }
+.build-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 112px;
+    gap: 14px;
+    align-items: center;
+    font-size: 14px;
+    padding-top: 12px;
+}
+.build-row + .build-row {
+    border-top: 1px solid var(--settings-divider);
+    margin-top: 12px;
+}
+.build-info { overflow-wrap: anywhere; }
+.build-info strong { margin-right: 10px; }
+.build-path { user-select: text; margin-top: 4px; overflow-wrap: anywhere; }
+.build-note { font-size: 0.9em; }
+.build-active { color: var(--color-primary); text-align: center; font-size: 13px; }
+.build-row button {
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    border-radius: 6px;
+    cursor: pointer;
+    padding: 7px;
+}
+.build-row button:hover { border-color: var(--color-primary); }
+.build-row button:disabled { opacity: .5; cursor: wait; }
+
+@media (max-width: 820px) {
+    .ffmpeg-manager .build-row { grid-template-columns: minmax(0, 1fr) auto; }
+    .ffmpeg-manager .build-note, .ffmpeg-manager .build-row .status-found { grid-column: 1; }
+    .ffmpeg-manager .path-input { flex-wrap: wrap; }
+    .ffmpeg-manager .path-input input { flex-basis: 100%; }
 }

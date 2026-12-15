@@ -99,13 +99,13 @@ const hexToRgb = (hex: string): string => {
 const themeBackgrounds: Record<string, string> = {
   'light': 'linear-gradient(-45deg, #e8f4f8, #d1e8e2, #c8e6c9, #b2dfdb, #e3f2fd)',
   'dark-red': 'linear-gradient(-45deg, #1a0a0a, #2d1515, #3d1a1a, #2d1010, #1a0505)',
-  'blue-ocean': 'linear-gradient(-45deg, #0a1628, #1a3a5c, #0d3251, #153d5e, #0d2137)',
+  'blue-ocean': 'linear-gradient(-45deg, #e3f2fd, #d6ebfb, #cce5f7, #e1f3fc, #d4eaf8)',
   'dark-blue': 'linear-gradient(-45deg, #0d1b2a, #1b3a4b, #0f2840, #1a4560, #0a1520)',
   'dark-orange': 'linear-gradient(-45deg, #1a1008, #2d1f0a, #3d2a0f, #2d1a05, #1a0f05)',
   'dark-green': 'linear-gradient(-45deg, #0a1a0a, #152d15, #0d3d0d, #1a4d1a, #051a05)',
   'purple-pink': 'linear-gradient(-45deg, #1a0a1a, #2d152d, #3d1a3d, #2d1040, #1a051a)',
   'dark-gray': 'linear-gradient(-45deg, #151515, #252525, #1a1a1a, #2a2a2a, #101010)',
-  'pink': 'linear-gradient(-45deg, #2a1520, #3d2530, #4a2a3a, #3d2035, #2a1520)',
+  'pink': 'linear-gradient(-45deg, #fff0f5, #ffe4ec, #fce8f0, #ffedf4, #ffe6ef)',
   'sunny-yellow': 'linear-gradient(-45deg, #fff8d1, #ffefb5, #ffe694, #fff3bf, #ffe082)',
   'mint-glass': 'linear-gradient(-45deg, #e8fff7, #d9f7ee, #cff3ea, #dcfbf2, #c8efe2)',
   'paper-sepia': 'linear-gradient(-45deg, #f8f1e1, #efe5cc, #f5ebd6, #e9dcc0, #f3e8d0)',
@@ -199,6 +199,16 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     Object.entries(palette).forEach(([key, value]) => {
       root.style.setProperty(`--color-${key}`, value);
     });
+
+    // Choose readable text for the current solid primary color.
+    for (const [name, color] of [['primary', colors.primary], ['error', colors.error], ['success', colors.success], ['secondary', colors.secondary], ['border', colors.border]] as const) {
+      const channels = color.replace('#', '').match(/.{2}/g)?.map(v => parseInt(v, 16) / 255);
+      if (channels?.length === 3 && channels.every(Number.isFinite)) {
+        const luminance = channels.map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+          .reduce((sum, v, index) => sum + v * [0.2126, 0.7152, 0.0722][index], 0);
+        root.style.setProperty(`--color-on-${name}`, luminance > 0.179 ? '#000000' : '#ffffff');
+      }
+    }
 
     // Set RGB variables for glassmorphism
     root.style.setProperty('--theme-bg-rgb', hexToRgb(baseTheme.colors.background));

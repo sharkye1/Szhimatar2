@@ -225,7 +225,7 @@ pub(crate) fn save_settings(settings: Settings) -> Result<(), String> {
     fs::write(&settings_path, content).map_err(|e| e.to_string())
 }
 
-#[derive(Default, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct GpuCompatibility {
     available: bool,
@@ -280,10 +280,10 @@ async fn probe_gpu_encoder(path: &std::path::Path, log_failure: bool) -> Result<
     #[cfg(target_os = "macos")]
     cmd.arg("-encoders");
 
-    // The encoder list reports build-time support. Only encoding can verify the NVENC driver.
+    // A real frame checks driver compatibility. Some NVENC devices reject 128x128.
     #[cfg(not(target_os = "macos"))]
     cmd.args([
-        "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=128x128:r=30", "-frames:v",
+        "-loglevel", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=30", "-frames:v",
         "1", "-c:v", "h264_nvenc", "-f", "null", "-",
     ]);
 
@@ -986,6 +986,8 @@ struct FfmpegConfig {
     ffmpeg_path: String,
     ffprobe_path: String,
     discovered_at: String,
+    #[serde(default)]
+    manual: bool,
 }
 
 impl Default for FfmpegConfig {
@@ -994,18 +996,30 @@ impl Default for FfmpegConfig {
             ffmpeg_path: String::new(),
             ffprobe_path: String::new(),
             discovered_at: chrono::Utc::now().to_rfc3339(),
+            manual: false,
         }
     }
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+fn file_bytes(path: &str) -> Option<u64> {
+    fs::metadata(path).ok().filter(|m| m.is_file()).map(|m| m.len())
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
 struct FfmpegStatus {
+    ffmpeg_bytes: Option<u64>,
+    ffprobe_bytes: Option<u64>,
+    manual: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    builds: Vec<FfmpegStatus>,
     ffmpeg_found: bool,
     ffprobe_found: bool,
     ffmpeg_path: String,
     ffprobe_path: String,
     ffmpeg_version: String,
     ffprobe_version: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    gpu: Option<GpuCompatibility>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -1028,6 +1042,7 @@ struct PathResult {
 
 #[derive(Debug, Serialize, Deserialize)]
 struct VersionResult {
+    bytes: Option<u64>,
     output: String,
 }
 
@@ -1066,7 +1081,13 @@ fn save_ffmpeg_config(config: &FfmpegConfig) -> Result<(), String> {
 
 /// Get version string from binary by running it with -version
 fn get_binary_version_internal(path: &str) -> Option<String> {
-    Command::new(path)
+    let mut command = Command::new(path);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    command
         .arg("-version")
         .output()
         .ok()
@@ -1148,8 +1169,6 @@ fn standard_binary_dirs() -> Vec<PathBuf> {
             PathBuf::from("C:\\Program Files\\ffmpeg"),
             PathBuf::from("C:\\Program Files (x86)\\ffmpeg\\bin"),
             PathBuf::from("C:\\Program Files (x86)\\ffmpeg"),
-            dirs::download_dir().unwrap_or_default(),
-            dirs::desktop_dir().unwrap_or_default(),
         ]
     } else {
         vec![
@@ -1281,7 +1300,7 @@ fn get_binary_version(binary_path: String) -> Result<VersionResult, String> {
 
     // Try to get version
     match get_binary_version_internal(&binary_path) {
-        Some(version) => Ok(VersionResult { output: version }),
+        Some(version) => Ok(VersionResult { output: version, bytes: file_bytes(&binary_path) }),
         None => Err(format!(
             "Cannot execute binary or get version: {}",
             binary_path
@@ -1296,6 +1315,7 @@ fn save_ffmpeg_paths(ffmpeg_path: String, ffprobe_path: String) -> Result<SaveRe
         ffmpeg_path: ffmpeg_path.trim().to_string(),
         ffprobe_path: ffprobe_path.trim().to_string(),
         discovered_at: chrono::Utc::now().to_rfc3339(),
+        manual: true,
     };
 
     save_ffmpeg_config(&config)?;
@@ -1320,12 +1340,17 @@ fn check_ffmpeg_status() -> Result<FfmpegStatus, String> {
     let config = load_ffmpeg_config();
 
     let mut status = FfmpegStatus {
+        ffmpeg_bytes: file_bytes(&config.ffmpeg_path),
+        ffprobe_bytes: file_bytes(&config.ffprobe_path),
+        manual: config.manual,
+        builds: Vec::new(),
         ffmpeg_found: false,
         ffprobe_found: false,
         ffmpeg_path: config.ffmpeg_path.clone(),
         ffprobe_path: config.ffprobe_path.clone(),
         ffmpeg_version: String::new(),
         ffprobe_version: String::new(),
+        gpu: None,
     };
 
     // Check FFmpeg
@@ -1408,7 +1433,13 @@ fn deep_search(binary_name: &str, window: tauri::Window) -> Option<String> {
 
 /// Fast search for FFmpeg - searches PATH and standard directories
 #[tauri::command]
-async fn search_ffmpeg_fast(window: tauri::Window) -> Result<FfmpegStatus, String> {
+async fn search_ffmpeg_fast(
+    window: tauri::Window,
+    startup: Option<bool>,
+) -> Result<FfmpegStatus, String> {
+    if cfg!(windows) {
+        return nvenc_search::configure(startup.unwrap_or(false), None, None).await;
+    }
     window
         .emit("ffmpeg-search-stage", "Searching for FFmpeg...")
         .ok();
@@ -1438,9 +1469,15 @@ async fn search_ffmpeg_fast(window: tauri::Window) -> Result<FfmpegStatus, Strin
 
 /// Deep search (kept for compatibility with existing UI)
 #[tauri::command]
-async fn search_ffmpeg_deep(window: tauri::Window) -> Result<FfmpegStatus, String> {
+async fn search_ffmpeg_deep(
+    window: tauri::Window,
+    search_id: Option<String>,
+) -> Result<FfmpegStatus, String> {
+    if cfg!(windows) {
+        return nvenc_search::configure(false, Some(search_id.unwrap_or_default()), Some(window)).await;
+    }
     // First try fast search
-    let fast_result = search_ffmpeg_fast(window.clone()).await?;
+    let fast_result = search_ffmpeg_fast(window.clone(), None).await?;
 
     if fast_result.ffmpeg_found && fast_result.ffprobe_found {
         return Ok(fast_result);
@@ -2879,9 +2916,7 @@ fn main() {
             check_ffmpeg_status,
             search_ffmpeg_fast,
             search_ffmpeg_deep,
-            nvenc_search::find_compatible_ffmpeg,
             nvenc_search::cancel_compatible_ffmpeg_search,
-            nvenc_search::use_compatible_ffmpeg,
             set_ffmpeg_paths,
             search_ffmpeg_single,
             resolve_absolute_path,

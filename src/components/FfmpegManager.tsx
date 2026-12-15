@@ -1,373 +1,258 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/tauri';
 import { open } from '@tauri-apps/api/dialog';
-import { ffmpegFinder } from '../services/FFmpegFinder';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useSettings } from '../contexts/SettingsContext';
+import useRenderQueue from '../hooks/useRenderQueue';
 import { useTauriEvent } from '../hooks/useTauriEvent';
-import { checkFfmpegStatus, saveFFmpegPaths, type FfmpegStatus } from '../utils/ffmpeg';
+import { installedBuilds, siblingProbe, type SetupRequest } from '../services/FFmpegFinder';
+import { isWindows } from '../utils/platform';
 import { GpuCompatibilityCheck } from './GpuCompatibilityCheck';
+import RenderModeSelector from './RenderModeSelector';
 import '../styles/FfmpegManager.css';
 
-type SearchStage = 'idle' | 'searching' | 'deep-search-warning' | 'deep-searching' | 'complete' | 'error';
+interface SearchProgress {
+  searchId: string;
+  entriesChecked: number;
+  buildsChecked: number;
+}
 
-// Helper function to detect Windows platform
-const isWindows = (): boolean => {
-  return navigator.userAgent.toLowerCase().includes('windows') || 
-         navigator.platform.toLowerCase().includes('win');
-};
-
-/**
- * Strip Windows \\?\ prefix from path for clean display
- * This prefix appears in long/UNC paths but shouldn't be shown to users
- */
-const cleanPath = (path: string): string => {
-  if (!path) return '';
-  // Remove \\?\ or \\?\UNC\ prefix from Windows paths
-  return path.replace(/^\\\\\?\\(UNC\\)?/, '');
-};
-
-export function FfmpegManager({ onContinue }: { onContinue: () => void }) {
+function ManualPaths({ onSave }: { onSave: (request: SetupRequest) => void }) {
   const { t } = useLanguage();
-  const { refreshGpuAvailability } = useSettings();
-  const [status, setStatus] = useState<FfmpegStatus | null>(null);
-  const [searchStage, setSearchStage] = useState<SearchStage>('idle');
-  const [searchMessage, setSearchMessage] = useState('');
-  const [filesChecked, setFilesChecked] = useState(0);
-  const [error, setError] = useState('');
-  const [customFfmpegPath, setCustomFfmpegPath] = useState('');
-  const [customFfprobePath, setCustomFfprobePath] = useState('');
+  const { ffmpegStatus: status, setupBusy } = useSettings();
+  const [ffmpeg, setFfmpeg] = useState(status?.ffmpeg_path ?? '');
+  const [probe, setProbe] = useState<string | null>(null);
+  const changed = ffmpeg !== (status?.ffmpeg_path ?? '');
+  const ffprobe = probe ?? (changed ? siblingProbe(ffmpeg) : status?.ffprobe_path ?? '');
 
-  // Check status on mount
-  useEffect(() => {
-    checkStatus();
-  }, []);
-
-  // Listen for search progress events safely without memory leaks
-  useTauriEvent<string>('ffmpeg-search-stage', (event) => {
-    setSearchMessage(event.payload);
-  });
-
-  useTauriEvent<number>('ffmpeg-search-progress', (event) => {
-    setFilesChecked(event.payload);
-  });
-
-  const checkStatus = async () => {
-    try {
-      const result = await checkFfmpegStatus();
-      setStatus({
-        ...result,
-        ffmpeg_path: cleanPath(result.ffmpeg_path),
-        ffprobe_path: cleanPath(result.ffprobe_path),
-      });
-    } catch (err) {
-      console.error('Failed to check FFmpeg status:', err);
-      setError(String(err));
+  const browse = async (name: 'FFmpeg' | 'FFprobe') => {
+    const path = await open({ multiple: false, filters: [{ name, extensions: isWindows() ? ['exe'] : ['*'] }] });
+    if (typeof path === 'string') {
+      if (name === 'FFmpeg') setFfmpeg(path);
+      else setProbe(path);
     }
-  };
-
-  const handleFastSearch = async () => {
-    setSearchStage('searching');
-    setSearchMessage(t('ffmpeg.searching'));
-    setError('');
-    setFilesChecked(0);
-
-    try {
-      const result = await ffmpegFinder.findFFmpeg(true);
-      if (result.ffmpeg?.isValid) {
-        await saveFFmpegPaths(cleanPath(result.ffmpeg.path), cleanPath(result.ffprobe?.path || ''));
-        void refreshGpuAvailability();
-      }
-      
-      setStatus({
-        ffmpeg_found: !!result.ffmpeg?.isValid,
-        ffprobe_found: !!result.ffprobe?.isValid,
-        ffmpeg_path: cleanPath(result.ffmpeg?.path || ''),
-        ffprobe_path: cleanPath(result.ffprobe?.path || ''),
-        ffmpeg_version: result.ffmpeg?.version || '',
-        ffprobe_version: result.ffprobe?.version || ''
-      });
-      setSearchStage('complete');
-      
-      if (!result.ffmpeg?.isValid || !result.ffprobe?.isValid) {
-        setSearchStage('deep-search-warning');
-      }
-    } catch (err) {
-      setError(String(err));
-      setSearchStage('error');
-    }
-  };
-
-  const handleDeepSearch = async () => {
-    setSearchStage('deep-searching');
-    setSearchMessage(t('ffmpeg.deepSearching'));
-    setError('');
-    setFilesChecked(0);
-
-    try {
-      const result = await invoke<FfmpegStatus>('search_ffmpeg_deep');
-      void refreshGpuAvailability();
-      // Clean paths from backend result
-      setStatus({
-        ...result,
-        ffmpeg_path: cleanPath(result.ffmpeg_path),
-        ffprobe_path: cleanPath(result.ffprobe_path)
-      });
-      setSearchStage('complete');
-    } catch (err) {
-      setError(String(err));
-      setSearchStage('error');
-    }
-  };
-
-  const handleSelectFfmpeg = async () => {
-    const selected = await open({
-      multiple: false,
-      filters: [
-        {
-          name: 'FFmpeg',
-          extensions: isWindows() ? ['exe'] : ['*']
-        }
-      ]
-    });
-
-    if (selected && typeof selected === 'string') {
-      setCustomFfmpegPath(selected);
-    }
-  };
-
-  const handleSelectFfprobe = async () => {
-    const selected = await open({
-      multiple: false,
-      filters: [
-        {
-          name: 'FFprobe',
-          extensions: isWindows() ? ['exe'] : ['*']
-        }
-      ]
-    });
-
-    if (selected && typeof selected === 'string') {
-      setCustomFfprobePath(selected);
-    }
-  };
-
-  const handleSetCustomPaths = async () => {
-    if (!customFfmpegPath && !customFfprobePath) {
-      setError(t('ffmpeg.selectAtLeastOne'));
-      return;
-    }
-
-    try {
-      const result = await ffmpegFinder.setManualPaths(
-        customFfmpegPath || status?.ffmpeg_path || '',
-        customFfprobePath || status?.ffprobe_path || ''
-      );
-      void refreshGpuAvailability();
-      
-      setStatus({
-        ffmpeg_found: !!result.ffmpeg?.isValid,
-        ffprobe_found: !!result.ffprobe?.isValid,
-        ffmpeg_path: cleanPath(result.ffmpeg?.path || ''),
-        ffprobe_path: cleanPath(result.ffprobe?.path || ''),
-        ffmpeg_version: result.ffmpeg?.version || '',
-        ffprobe_version: result.ffprobe?.version || ''
-      });
-      setCustomFfmpegPath('');
-      setCustomFfprobePath('');
-      setError('');
-    } catch (err) {
-      setError(String(err));
-    }
-  };
-
-  const renderStatus = () => {
-    if (!status) return null;
-
-    return (
-      <div className="ffmpeg-status">
-        <div className="status-item">
-          <span className={status.ffmpeg_found ? 'status-icon-ok' : 'status-icon-missing'}>
-            {status.ffmpeg_found ? '✓' : '✗'}
-          </span>
-          <div>
-            <strong>FFmpeg:</strong>{' '}
-            {status.ffmpeg_found ? (
-              <>
-                <span className="status-found">{t('ffmpeg.found')}</span>
-                {/* Always show absolute path */}
-                {status.ffmpeg_path && (
-                  <div className="status-path" title={status.ffmpeg_path}>
-                    {status.ffmpeg_path}
-                  </div>
-                )}
-                {status.ffmpeg_version && (
-                  <div className="status-version">{status.ffmpeg_version}</div>
-                )}
-              </>
-            ) : (
-              <span className="status-missing">{t('ffmpeg.notFound')}</span>
-            )}
-          </div>
-        </div>
-
-        <div className="status-item">
-          <span className={status.ffprobe_found ? 'status-icon-ok' : 'status-icon-missing'}>
-            {status.ffprobe_found ? '✓' : '✗'}
-          </span>
-          <div>
-            <strong>FFprobe:</strong>{' '}
-            {status.ffprobe_found ? (
-              <>
-                <span className="status-found">{t('ffmpeg.found')}</span>
-                {/* Always show absolute path */}
-                {status.ffprobe_path && (
-                  <div className="status-path" title={status.ffprobe_path}>
-                    {status.ffprobe_path}
-                  </div>
-                )}
-                {status.ffprobe_version && (
-                  <div className="status-version">{status.ffprobe_version}</div>
-                )}
-              </>
-            ) : (
-              <span className="status-missing">{t('ffmpeg.notFound')}</span>
-            )}
-          </div>
-        </div>
-
-        {status.ffmpeg_found && (
-          <div className="ffmpeg-gpu-check">
-            <h3>{t('gpuHelp.title')}</h3>
-            <GpuCompatibilityCheck onContinue={onContinue} onFfmpegChanged={() => void checkStatus()} />
-          </div>
-        )}
-      </div>
-    );
   };
 
   return (
-    <div className="ffmpeg-manager">
-      <h2>{t('ffmpeg.setup')}</h2>
+    <details className="manual-section">
+      <summary>{t('ffmpeg.manualSetup')}</summary>
+      <p className="help-text">{t('ffmpeg.manualSetupHelp')}</p>
+      {(['FFmpeg', 'FFprobe'] as const).map(name => {
+        const encoder = name === 'FFmpeg';
+        const id = encoder ? 'ffmpegPath' : 'ffprobePath';
+        return (
+          <div className="path-input-group" key={id}>
+            <label htmlFor={id}>{t('ffmpeg.' + id)}</label>
+            <div className="path-input">
+              <input id={id} type="text" disabled={setupBusy}
+                value={encoder ? ffmpeg : ffprobe}
+                onChange={event => (encoder ? setFfmpeg : setProbe)(event.target.value)}
+                placeholder={t('ffmpeg.' + id + 'Placeholder')} />
+              <button type="button" onClick={() => void browse(name)} disabled={setupBusy} className="btn-browse"
+                aria-label={`${t('ffmpeg.browse')} ${name}`}>
+                {t('ffmpeg.browse')}
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      <button type="button" className="btn-primary" disabled={setupBusy || !ffmpeg.trim()}
+        onClick={() => onSave({ kind: 'manual', ffmpeg, ffprobe: changed && probe === null ? undefined : ffprobe })}>
+        {t('ffmpeg.savePaths')}
+      </button>
+    </details>
+  );
+}
 
-      {renderStatus()}
+export function FfmpegManager({ onContinue }: { onContinue: () => void }) {
+  const { t, language } = useLanguage();
+  const { ffmpegStatus: status, setupFfmpeg, setupBusy, updateSettings } = useSettings();
+  const { gpuAvailable, renderMode, setRenderMode } = useRenderQueue();
+  const [error, setError] = useState('');
+  const [result, setResult] = useState('');
+  const [revision, setRevision] = useState(0);
+  const [deep, setDeep] = useState(false);
+  const [canceling, setCanceling] = useState(false);
+  const [progress, setProgress] = useState({ entriesChecked: 0, buildsChecked: 0 });
+  const [confirmDeep, setConfirmDeep] = useState(false);
+  const searchId = useRef<string | null>(null);
+  const complete = status?.ffmpeg_found && status.ffprobe_found;
+  const windows = isWindows();
+  const builds = windows && status ? installedBuilds(status) : [];
+  const size = (bytes?: number | null) => bytes == null ? t('gpuHelp.sizeUnknown')
+    : (bytes / 1048576).toLocaleString(language === 'ru' ? 'ru' : 'en', { maximumFractionDigits: 1 }) + ' ' + t('gpuHelp.mb');
+  const versionLabel = (line: string) => line.trim().split(/\s+/)[2] || line;
 
-      {error && <div className="error-message">{error}</div>}
+  useTauriEvent<SearchProgress>('ffmpeg-deep-search-progress', event => {
+    if (event.payload.searchId !== searchId.current) return;
+    setProgress(previous => ({
+      entriesChecked: Math.max(previous.entriesChecked, event.payload.entriesChecked),
+      buildsChecked: Math.max(previous.buildsChecked, event.payload.buildsChecked),
+    }));
+  });
 
-      {searchStage === 'idle' && (!status?.ffmpeg_found || !status?.ffprobe_found) && (
-        <div className="search-section">
-          <p>{t('ffmpeg.required')}</p>
-          <button onClick={handleFastSearch} className="btn-primary">
-            {t('ffmpeg.autoSearch')}
-          </button>
+  const cancel = async (silent = false) => {
+    const id = searchId.current;
+    if (!id) return;
+    if (!silent) setCanceling(true);
+    try {
+      await invoke('cancel_compatible_ffmpeg_search', { searchId: id });
+      if (searchId.current === id) searchId.current = null;
+    } catch (err) {
+      if (!silent) {
+        setError(String(err));
+        setCanceling(false);
+      }
+    }
+  };
+  useEffect(() => () => { void cancel(true); }, []);
+
+  const run = async (request: SetupRequest) => {
+    setError('');
+    setResult('');
+    setConfirmDeep(false);
+    if (request.kind === 'deep') {
+      searchId.current = request.searchId;
+      setProgress({ entriesChecked: 0, buildsChecked: 0 });
+      setCanceling(false);
+      setDeep(true);
+    }
+    try {
+      const gpu = await setupFfmpeg(request);
+      if (request.kind === 'deep' && !searchId.current) return;
+      setRevision(value => value + 1);
+      if (request.kind !== 'manual' && windows && !gpu.available && gpu.ffmpegReady) {
+        setResult(request.kind === 'deep' ? 'gpuHelp.notFound' : 'gpuHelp.noFastMatch');
+      } else if (gpu.ffmpegReady) {
+        setResult(request.kind === 'manual' ? 'gpuHelp.saved' : 'ffmpeg.searchComplete');
+      } else {
+        setResult('ffmpeg.ffmpegNotFound');
+      }
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      searchId.current = null;
+      setDeep(false);
+      setCanceling(false);
+    }
+  };
+
+  const selectMode = (mode: 'cpu' | 'gpu' | 'duo') => {
+    setRenderMode(mode);
+    updateSettings({ renderMode: mode }, true);
+  };
+
+  return (
+    <div className="ffmpeg-manager" aria-busy={setupBusy}>
+      <div className="ffmpeg-heading">
+        <h2>{t('ffmpeg.setup')}{windows && ' + NVENC'}</h2>
+        {status?.ffmpeg_found && <span>{t(status.manual ? 'gpuHelp.manual' : 'gpuHelp.automatic')}</span>}
+      </div>
+      <div className="ffmpeg-status">
+        {(['ffmpeg', 'ffprobe'] as const).map(tool => {
+          const found = status?.[`${tool}_found`];
+          const version = status?.[`${tool}_version`];
+          const path = status?.[`${tool}_path`];
+          return (
+            <div key={tool} className="status-item">
+              <strong>{tool === 'ffmpeg' ? 'FFmpeg' : 'FFprobe'}</strong>
+              <span className={found ? 'status-found' : 'status-missing'} title={version}>
+                {found && status ? <>
+                  ✓ {t('gpuHelp.version')} {versionLabel(version || '')}
+                  <span className="binary-size"> · {size(tool === 'ffmpeg' ? status.ffmpeg_bytes : status.ffprobe_bytes)}</span>
+                </> : t('ffmpeg.notFound')}
+              </span>
+              {found && <div className="status-path" title={path}>{path}</div>}
+            </div>
+          );
+        })}
+      </div>
+      {setupBusy ? (
+        <div className="deep-search-progress">
+          <p role="status">{t(canceling ? 'gpuHelp.cancelingSearch' : deep ? 'gpuHelp.searching' : 'ffmpeg.searching')}</p>
+          {deep && <div className="deep-search-bar">
+            <progress aria-label={t('gpuHelp.searchProgress')} />
+            <div className="deep-search-track" aria-hidden="true" />
+          </div>}
+          {deep && windows && <>
+            <div className="deep-search-counts">
+              <span>{t('gpuHelp.entriesChecked').replace('{count}', progress.entriesChecked.toLocaleString())}</span>
+              <span>{t('gpuHelp.buildsChecked').replace('{count}', progress.buildsChecked.toLocaleString())}</span>
+            </div>
+          </>}
         </div>
+      ) : (
+        <>
+          <GpuCompatibilityCheck />
+          {status?.ffmpeg_found && (
+            <RenderModeSelector mode={renderMode} onModeChange={selectMode} gpuAvailable={gpuAvailable} />
+          )}
+        </>
       )}
-
-      {searchStage === 'searching' && (
-        <div className="search-progress">
-          <div className="spinner"></div>
-          <p>{searchMessage || t('ffmpeg.searching')}</p>
-        </div>
-      )}
-
-      {searchStage === 'deep-search-warning' && (
-        <div className="warning-box">
-          <h3>{t('ffmpeg.fastSearchComplete')}</h3>
-          <p>
-            {status?.ffmpeg_found && !status?.ffprobe_found && t('ffmpeg.ffprobeNotFound')}
-            {!status?.ffmpeg_found && status?.ffprobe_found && t('ffmpeg.ffmpegNotFound')}
-            {!status?.ffmpeg_found && !status?.ffprobe_found && t('ffmpeg.bothNotFound')}
-          </p>
-          <p>
-            {t('ffmpeg.deepSearchWarning')}
-          </p>
-          <div className="warning-actions">
-            <button onClick={handleDeepSearch} className="btn-warning">
+      <div className="gpu-check-actions">
+        <button type="button" className="gpu-check-continue" disabled={setupBusy} onClick={() => void run({ kind: 'auto' })}>
+          {t(complete ? 'gpuHelp.recheck' : 'ffmpeg.autoSearch')}
+        </button>
+        {!setupBusy && (!complete || windows) && !confirmDeep && (
+          <button type="button" onClick={() => setConfirmDeep(true)}>{t('ffmpeg.startDeepSearch')}</button>
+        )}
+        {deep && windows && <button type="button" disabled={canceling} onClick={() => void cancel()}>{t('gpuHelp.cancelSearch')}</button>}
+        {!setupBusy && complete && !gpuAvailable && (
+          <button type="button" onClick={() => { selectMode('cpu'); onContinue(); }}>{t('gpuHelp.continueOnCpu')}</button>
+        )}
+      </div>
+      {complete && <p className="ffmpeg-search-hint">{t('gpuHelp.searchHint')}</p>}
+      {confirmDeep && (
+        <div className="deep-confirm">
+          <p>{t('ffmpeg.deepSearchWarning')}</p>
+          <div className="gpu-check-actions">
+            <button type="button" onClick={() => void run({ kind: 'deep', searchId: crypto.randomUUID() })}>
               {t('ffmpeg.startDeepSearch')}
             </button>
-            <button onClick={() => setSearchStage('idle')} className="btn-secondary">
-              {t('ffmpeg.cancel')}
-            </button>
+            <button type="button" onClick={() => setConfirmDeep(false)}>{t('ffmpeg.cancel')}</button>
           </div>
         </div>
       )}
-
-      {searchStage === 'deep-searching' && (
-        <div className="search-progress deep">
-          <div className="spinner large"></div>
-          <p>{searchMessage || t('ffmpeg.deepSearching')}</p>
-          {filesChecked > 0 && <p className="files-checked">{t('ffmpeg.checkedLocations').replace('{count}', String(filesChecked))}</p>}
-          <p className="deep-warning">{t('ffmpeg.pleaseWait')}</p>
-        </div>
+      {result && <p role="status">{t(result)}</p>}
+      {error && <div className="error-message" role="alert">{error}</div>}
+      {builds.length > 0 && (
+        <details className="build-list" open={builds.length > 1}>
+          <summary>{t('gpuHelp.builds')} ({builds.length})</summary>
+          {builds.map((build, index) => {
+            const available = build.gpu?.ffmpegReady ? build.gpu.available : undefined;
+            return (
+              <div className="build-row" key={build.ffmpeg_path}>
+                <div className="build-info">
+                  <strong title={build.ffmpeg_version}>{versionLabel(build.ffmpeg_version)}</strong>
+                  <span className="binary-size">{size(build.ffmpeg_bytes)}</span>
+                  <div className="build-path">{build.ffmpeg_path}</div>
+                  {!build.ffprobe_found && <small>{t('gpuHelp.missingProbe')}</small>}
+                </div>
+                <span className={available ? 'status-found' : 'build-note'} title={build.gpu?.diagnostic ?? undefined}>
+                  {available === undefined ? t('gpuHelp.unknown') : available
+                    ? '✓ ' + t('gpuHelp.supported') : '− ' + t('gpuHelp.unsupported')}
+                </span>
+                {index === 0 ? <strong className="build-active">{t('gpuHelp.active')}</strong> : (
+                  <button type="button" disabled={setupBusy} onClick={() => void run({
+                    kind: 'manual', ffmpeg: build.ffmpeg_path,
+                    ffprobe: build.ffprobe_path || status?.ffprobe_path || undefined,
+                  })}>{t('gpuHelp.use')}</button>
+                )}
+              </div>
+            );
+          })}
+        </details>
       )}
-
-      {searchStage === 'complete' && (
-        <div className="search-complete">
-          <p>{t('ffmpeg.searchComplete')}</p>
-          <button onClick={() => setSearchStage('idle')} className="btn-secondary">
-            {t('ffmpeg.ok')}
-          </button>
-        </div>
-      )}
-
-      <div className="manual-section">
-        <h3>{t('ffmpeg.manualSetup')}</h3>
-        <p className="help-text">
-          {t('ffmpeg.manualSetupHelp')}
-        </p>
-
-        <div className="path-input-group">
-          <label>{t('ffmpeg.ffmpegPath')}</label>
-          <div className="path-input">
-            <input
-              type="text"
-              value={customFfmpegPath || status?.ffmpeg_path || ''}
-              onChange={(e) => setCustomFfmpegPath(e.target.value)}
-              placeholder={t('ffmpeg.ffmpegPathPlaceholder')}
-            />
-            <button onClick={handleSelectFfmpeg} className="btn-browse">
-              {t('ffmpeg.browse')}
-            </button>
-          </div>
-        </div>
-
-        <div className="path-input-group">
-          <label>{t('ffmpeg.ffprobePath')}</label>
-          <div className="path-input">
-            <input
-              type="text"
-              value={customFfprobePath || status?.ffprobe_path || ''}
-              onChange={(e) => setCustomFfprobePath(e.target.value)}
-              placeholder={t('ffmpeg.ffprobePathPlaceholder')}
-            />
-            <button onClick={handleSelectFfprobe} className="btn-browse">
-              {t('ffmpeg.browse')}
-            </button>
-          </div>
-        </div>
-
-        <button
-          onClick={handleSetCustomPaths}
-          className="btn-primary"
-          disabled={!customFfmpegPath && !customFfprobePath}
-        >
-          {t('ffmpeg.savePaths')}
-        </button>
-      </div>
-
+      <ManualPaths key={revision} onSave={run} />
       <div className="help-section">
         <details>
           <summary>{t('ffmpeg.whereToGet')}</summary>
-          <p>
-            {t('ffmpeg.downloadFrom')} <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener noreferrer">
-              ffmpeg.org/download.html
-            </a>
-          </p>
-          <p>
-            {t('ffmpeg.forWindows')} <a href="https://www.gyan.dev/ffmpeg/builds/" target="_blank" rel="noopener noreferrer">
-              gyan.dev/ffmpeg/builds
-            </a>
-          </p>
+          <p>{t('ffmpeg.downloadFrom')} <a href="https://ffmpeg.org/download.html" target="_blank" rel="noopener noreferrer">
+            ffmpeg.org/download.html
+          </a></p>
+          {windows && <p>{t('ffmpeg.forWindows')} <a href="https://www.gyan.dev/ffmpeg/builds/" target="_blank" rel="noopener noreferrer">
+            gyan.dev/ffmpeg/builds
+          </a></p>}
         </details>
       </div>
     </div>
