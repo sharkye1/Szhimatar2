@@ -5,6 +5,7 @@ import { copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
 import { publishRelease } from './publish-release.mjs';
+import { matchesSource } from './find-release-preview.mjs';
 import { compareVersions, createManifest, setVersion, validateVersions, verifyManifestSignature } from './release-version.mjs';
 
 function mockGitHub() {
@@ -48,6 +49,12 @@ function mockGitHub() {
 const tempRoot = resolve(tmpdir());
 const root = mkdtempSync(join(tempRoot, 'szhimatar-release-check-'));
 try {
+  const tree = 'a'.repeat(40);
+  const head = 'b'.repeat(40);
+  assert.equal(matchesSource({ tree, head }, tree, head), true);
+  assert.equal(matchesSource({ tree: 'c'.repeat(40), head }, tree, head), false);
+  assert.equal(matchesSource({ tree, head: 'c'.repeat(40) }, tree, head), false);
+  assert.equal(matchesSource(null, tree, head), false);
   const names = ['package.json', 'package-lock.json', 'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json', 'src/version.ts'];
   for (const name of names) {
     mkdirSync(resolve(root, name, '..'), { recursive: true });
