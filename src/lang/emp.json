@@ -280,6 +280,7 @@
     "notificationSaved": ""
   },
   "settings": {
+    "groups": {"appearance": "", "general": "", "background": "", "encoding": "", "system": "", "about": ""},
     "title": "",
     "rendering": "",
     "update_available": "",

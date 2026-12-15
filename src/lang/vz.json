@@ -280,6 +280,7 @@
     "notificationSaved": "Пресет сохранён"
   },
   "settings": {
+    "groups": {"appearance": "Внешний вид и язык", "general": "Общие настройки", "background": "Фон приложения", "encoding": "Сжатие и кодирование", "system": "Система и сеть", "about": "О программе и диагностика"},
     "title": "Настройки",
     "rendering": "Взрыв-рендеринг",
     "update_available": "🚀 ОБНОВЛЕНИЕ!!!",

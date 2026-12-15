@@ -37,6 +37,13 @@ const languages: Record<string, TranslationBundle> = {
   emp: empTranslations,
 };
 
+const gpuSearchTranslations: Record<string, { recheck: string; searchHint: string }> = {
+  ch: { recheck: '自动查找兼容版本', searchHint: '搜索会检查找到的版本，并可能更改所选 FFmpeg。' },
+  eo: { recheck: 'Trovi kongruan version', searchHint: 'La serĉo kontrolas la versiojn kaj povas ŝanĝi la elektitan FFmpeg.' },
+  my: { recheck: 'Najti kompatibilnu sborku', searchHint: 'Iskanje prověrja sborky i može změniti izbrany FFmpeg.' },
+  vz: { recheck: 'Подобрать сборку автоматически', searchHint: 'Поиск проверит найденные сборки и может изменить выбранный FFmpeg.' },
+};
+
 export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { settings, updateSettings } = useSettings();
   const language = settings.language || 'ru';
@@ -44,7 +51,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
   const selected = languages[language] || ruTranslations;
   const translations: Translations = {
     ...selected,
-    gpuHelp: selected.gpuHelp ?? enTranslations.gpuHelp,
+    gpuHelp: { ...enTranslations.gpuHelp, ...selected.gpuHelp, ...gpuSearchTranslations[language] },
     recentVideos: selected.recentVideos ?? enTranslations.recentVideos,
     watermark: {
       ...enTranslations.watermark,

@@ -357,6 +357,7 @@ const RenderModeSelector: React.FC<RenderModeSelectorProps> = ({
       {/* CPU / Software Button */}
       <motion.button
         className={`mode-button cpu-button ${isAppleCpu ? 'is-apple' : ''} ${isCpuActive ? 'active' : ''} ${isHovered === 'cpu' ? 'hovered' : ''}`}
+        aria-pressed={isCpuActive}
         onClick={handleCpuClick}
         onMouseEnter={() => setIsHovered('cpu')}
         onMouseLeave={() => setIsHovered(null)}
@@ -378,6 +379,7 @@ const RenderModeSelector: React.FC<RenderModeSelectorProps> = ({
       {!isMac && (
         <motion.button
           ref={duoButtonRef}
+          aria-pressed={isDuoActive}
           className={`mode-button duo-button ${isDuoActive ? 'active' : ''} ${isHovered === 'duo' ? 'hovered' : ''}`}
           onClick={handleDuoClick}
           onMouseEnter={() => setIsHovered('duo')}
@@ -401,6 +403,7 @@ const RenderModeSelector: React.FC<RenderModeSelectorProps> = ({
       {/* GPU / Hardware Button */}
       <motion.button
         className={`mode-button gpu-button ${isAppleGpu ? 'is-apple' : ''} ${isGpuActive ? 'active' : ''} ${isHovered === 'gpu' ? 'hovered' : ''} ${!gpuAvailable ? 'disabled' : ''}`}
+        aria-pressed={isGpuActive}
         onClick={handleGpuClick}
         onMouseEnter={() => setIsHovered('gpu')}
         onMouseLeave={() => setIsHovered(null)}

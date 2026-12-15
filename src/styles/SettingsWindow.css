@@ -68,13 +68,49 @@
   background: transparent;
 }
 
-.settings-sections > * {
+.settings-sections > .settings-section {
   flex-shrink: 0;
-  padding-block: 14px;
+  padding-block: 24px;
 }
 
-.settings-sections > * + * {
+.settings-sections > .settings-section + .settings-section {
   border-top: 1px solid var(--settings-divider);
+}
+
+.settings-section > h2 {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-wrap: balance;
+  margin: 0 0 18px;
+}
+
+.settings-section > :not(h2) + :not(h2) {
+  margin-top: 20px;
+}
+
+.settings-section [aria-label] > .ffmpeg-manager {
+  padding: 18px;
+  border: 1px solid var(--settings-divider);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-surface) 82%, transparent);
+}
+
+.settings-section .setting-group > label {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.settings-section p, .settings-section .setting-details {
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+@media (max-width: 820px) {
+  .settings-section [aria-label] > .ffmpeg-manager { padding: 14px; }
+  .build-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .build-row .build-note, .build-row .status-found { grid-column: 1; }
 }
 
 .setting-row {
@@ -170,6 +206,20 @@
   outline: none;
   border-color: rgba(var(--primary-rgb), 0.5);
   box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.15);
+}
+
+.settings-window :is(button, input, select, summary, [role="button"]):focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-window, .settings-window .mode-button,
+  .settings-window .duo-outer-glow, .settings-window .plasma-flow,
+  .settings-window .energy-core, .settings-window .active-indicator {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .settings-footer {

@@ -280,6 +280,7 @@
     "notificationSaved": "预设已保存"
   },
   "settings": {
+    "groups": {"appearance": "外观与语言", "general": "常规设置", "background": "背景", "encoding": "压缩与编码", "system": "系统与网络", "about": "关于与诊断"},
     "title": "设置",
     "rendering": "渲染",
     "update_available": "检查更新！",

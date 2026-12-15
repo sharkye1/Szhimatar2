@@ -14,6 +14,11 @@ describe('themeUtils', () => {
     }
   });
 
+  it('treats Pink and Blue Ocean as light themes for overlays and random selection', () => {
+    expect(isLightTheme('pink')).toBe(true);
+    expect(isLightTheme('blue-ocean')).toBe(true);
+  });
+
   it('correctly identifies dark themes', () => {
     const darkThemes = ALL_THEME_NAMES.filter((t) => !LIGHT_THEMES.includes(t));
     expect(darkThemes.length).toBeGreaterThan(0);

@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback, ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/tauri';
+import { configureFfmpeg, installedBuilds, type SetupRequest } from '../services/FFmpegFinder';
+import { checkFfmpegStatus, type FfmpegStatus, type GpuCompatibility } from '../utils/ffmpeg';
 import { isMacOS } from '../utils/platform';
 import { sanitizeRenderMode } from '../services/RenderScheduler';
 import RenderService from '../services/RenderService';
@@ -54,12 +56,6 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   recentVideos: DEFAULT_RECENT_VIDEOS,
 };
 
-interface GpuCompatibility {
-  available: boolean;
-  ffmpegReady: boolean;
-  diagnostic: string | null;
-}
-
 async function checkGpuCompatibility(): Promise<GpuCompatibility> {
   try {
     return await invoke<GpuCompatibility>('check_gpu_compatibility');
@@ -68,13 +64,27 @@ async function checkGpuCompatibility(): Promise<GpuCompatibility> {
   }
 }
 
+// React StrictMode can mount twice. Share only the in-flight startup scan.
+let startup: Promise<FfmpegStatus | null> | null = null;
+function initializeFfmpeg() {
+  startup ??= configureFfmpeg({ kind: 'startup' })
+    .catch(error => {
+      console.warn('FFmpeg discovery failed:', error);
+      return checkFfmpegStatus().catch(() => null);
+    })
+    .finally(() => { startup = null; });
+  return startup;
+}
+
 interface SettingsContextType {
   settings: AppSettings;
   isLoaded: boolean;
   updateSettings: (partial: Partial<AppSettings>, immediate?: boolean) => void;
   flushSettings: () => Promise<void>;
   gpuCompatibility: GpuCompatibility | null;
-  refreshGpuAvailability: () => Promise<GpuCompatibility>;
+  ffmpegStatus: FfmpegStatus | null;
+  setupBusy: boolean;
+  setupFfmpeg: (request: SetupRequest) => Promise<GpuCompatibility>;
   screenAnimation: ScreenAnimationType;
   setScreenAnimation: (animation: ScreenAnimationType) => void;
 }
@@ -93,7 +103,9 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
   settingsRef.current = settings;
 
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const gpuCheckIdRef = useRef(0);
+  const [ffmpegStatus, setFfmpegStatus] = useState<FfmpegStatus | null>(null);
+  const [setupBusy, setSetupBusy] = useState(false);
+  const setupRunning = useRef(false);
 
   // Write current in-memory settings to settings.json on disk
   const persistToDisk = useCallback(async (data: AppSettings) => {
@@ -132,13 +144,15 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     let active = true;
     const loadSettings = async () => {
       try {
-        const [raw, compatibility] = await Promise.all([
+        const [raw, status] = await Promise.all([
           invoke<any>('load_settings').catch((error) => {
             console.error('[SettingsContext] Failed to load settings:', error);
             return DEFAULT_APP_SETTINGS;
           }),
-          checkGpuCompatibility(),
+          initializeFfmpeg(),
         ]);
+        if (!active) return;
+        const compatibility = status?.gpu ?? await checkGpuCompatibility();
         if (!active) return;
         const gpuAvailable = compatibility.available;
         const rawRenderMode = raw.renderMode || DEFAULT_APP_SETTINGS.renderMode;
@@ -156,8 +170,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           modifiedTheme: raw.modifiedTheme ?? raw.modified_theme ?? DEFAULT_APP_SETTINGS.modifiedTheme,
           randomTheme: isRandomTheme,
           language: raw.language || DEFAULT_APP_SETTINGS.language,
-          ffmpeg_path: raw.ffmpeg_path || DEFAULT_APP_SETTINGS.ffmpeg_path,
-          ffprobe_path: raw.ffprobe_path || DEFAULT_APP_SETTINGS.ffprobe_path,
+          ffmpeg_path: status?.ffmpeg_path || raw.ffmpeg_path || DEFAULT_APP_SETTINGS.ffmpeg_path,
+          ffprobe_path: status?.ffprobe_path || raw.ffprobe_path || DEFAULT_APP_SETTINGS.ffprobe_path,
           output_suffix: raw.output_suffix ?? DEFAULT_APP_SETTINGS.output_suffix,
           use_background_image: !!raw.use_background_image,
           background_image_path: raw.background_image_path || '',
@@ -181,6 +195,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         RenderService.setRenderMode(renderMode);
         settingsRef.current = normalized;
         setSettings(normalized);
+        setFfmpegStatus(status && { ...status, gpu: compatibility });
         setGpuCompatibility(compatibility);
         setIsLoaded(true);
 
@@ -252,16 +267,33 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     await persistToDisk(settingsRef.current);
   }, [persistToDisk]);
 
-  const refreshGpuAvailability = useCallback(async () => {
-    const checkId = ++gpuCheckIdRef.current;
-    setGpuCompatibility(null);
-    const result = await checkGpuCompatibility();
-    if (checkId === gpuCheckIdRef.current) {
-      setGpuCompatibility(result);
+  const setupFfmpeg = useCallback(async (request: SetupRequest) => {
+    if (setupRunning.current) throw new Error('FFmpeg setup is already running');
+    setupRunning.current = true;
+    setSetupBusy(true);
+    try {
+      const status = await configureFfmpeg(request);
+      // Both rendering and this check now read the exact pair saved in ffmpeg.json.
+      const result = status.gpu ?? await checkGpuCompatibility();
       RenderService.setGpuAvailability(result.available);
-      updateSettings({ gpuAvailable: result.available, renderMode: RenderService.getRenderMode() }, true);
+      setFfmpegStatus(previous => ({
+        ...status,
+        gpu: result,
+        builds: previous && (request.kind === 'manual' || !status.builds)
+          ? installedBuilds(previous) : status.builds,
+      }));
+      setGpuCompatibility(result);
+      updateSettings({
+        ffmpeg_path: status.ffmpeg_path,
+        ffprobe_path: status.ffprobe_path,
+        gpuAvailable: result.available,
+        renderMode: RenderService.getRenderMode(),
+      }, true);
+      return result;
+    } finally {
+      setupRunning.current = false;
+      setSetupBusy(false);
     }
-    return result;
   }, [updateSettings]);
 
   const setScreenAnimation = useCallback(
@@ -279,7 +311,9 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         updateSettings,
         flushSettings,
         gpuCompatibility,
-        refreshGpuAvailability,
+        ffmpegStatus,
+        setupBusy,
+        setupFfmpeg,
         screenAnimation: settings.screenAnimation,
         setScreenAnimation,
       }}

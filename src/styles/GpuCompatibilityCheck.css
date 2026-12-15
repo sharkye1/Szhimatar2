@@ -31,7 +31,7 @@
   cursor: wait;
 }
 
-.gpu-check-actions > a,
+.gpu-check a,
 .gpu-fallback-notice > button {
   color: inherit;
   text-decoration: underline;
@@ -51,10 +51,6 @@
   margin-top: 4px;
   white-space: pre-line;
   overflow-wrap: anywhere;
-}
-
-.gpu-check-candidate {
-  margin-bottom: 10px;
 }
 
 .gpu-fallback-notice {

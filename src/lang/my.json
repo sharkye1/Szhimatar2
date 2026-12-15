@@ -280,6 +280,7 @@
     "notificationSaved": "Prednastavenje sahranjeno"
   },
   "settings": {
+    "groups": {"appearance": "Izgled i język", "general": "Obšče nastavenja", "background": "Pozadje", "encoding": "Sžimanje i kodovanje", "system": "Sistema i sětj", "about": "O programě i diagnostika"},
     "title": "Nastavenja",
     "rendering": "Renderovanje",
     "update_available": "Dostupno Ažuriranje",

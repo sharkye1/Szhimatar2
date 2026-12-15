@@ -5,15 +5,12 @@ import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { useSettings, ScreenAnimationType } from '../contexts/SettingsContext';
 import { FfmpegManager } from '../components/FfmpegManager';
-import { GpuCompatibilityCheck } from '../components/GpuCompatibilityCheck';
-import RenderModeSelector from '../components/RenderModeSelector';
 import { VideoGuide } from '../components/VideoGuide';
 import { APP_VERSION } from '../version';
 import { UpdateService, UpdateState } from '../services/UpdateService';
 import { AlertTriangle, FolderOpen, Plus, Minus } from 'lucide-react';
 import { NetworkProxySettings } from '../components/NetworkProxySettings';
 import { RecentVideoSettings } from '../components/RecentVideoSettings';
-import useRenderQueue from '../hooks/useRenderQueue';
 import { isMacOS } from '../utils/platform';
 import { ROSEA_THEME_NAME } from '../utils/themeUtils';
 import '../styles/SettingsWindow.css';
@@ -27,12 +24,9 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
   const { t, isEmp } = useLanguage();
   const { theme, setTheme, setRandomTheme } = useTheme();
   const { settings, isLoaded, updateSettings, flushSettings } = useSettings();
-  const { gpuAvailable, renderMode, setRenderMode } = useRenderQueue();
   const isMac = isMacOS();
 
-  const [showFfmpegManager, setShowFfmpegManager] = useState(false);
   const ffmpegSettingsRef = useRef<HTMLDivElement>(null);
-  const gpuSettingsRef = useRef<HTMLDivElement>(null);
   const [showLogsWarning, setShowLogsWarning] = useState(false);
   const [logsPath, setLogsPath] = useState<string>('');
   const [warningTimer, setWarningTimer] = useState<number>(9);
@@ -70,19 +64,11 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
   };
 
   useEffect(() => {
-    if (focusGpu && isLoaded) gpuSettingsRef.current?.focus();
+    if (focusGpu && isLoaded) {
+      ffmpegSettingsRef.current?.focus();
+      ffmpegSettingsRef.current?.scrollIntoView({ block: 'start' });
+    }
   }, [focusGpu, isLoaded]);
-
-  const handleContinueOnCpu = () => {
-    setRenderMode('cpu');
-    updateSettings({ renderMode: 'cpu' });
-    void handleBack();
-  };
-
-  const handleConfigureFfmpeg = () => {
-    setShowFfmpegManager(true);
-    ffmpegSettingsRef.current?.focus();
-  };
 
   const loadLogsPath = async () => {
     try {
@@ -195,6 +181,8 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
       </header>
 
       <div className="settings-content settings-sections">
+        <section className="settings-section" aria-labelledby="appearance-heading">
+        <h2 id="appearance-heading">{t('settings.groups.appearance', 'Appearance and language')}</h2>
         {/* Horizontal layout for theme, language, and screen animation */}
         <div className="setting-row">
           <div className="setting-group">
@@ -278,8 +266,8 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
           </div>
 
           <div className="setting-group">
-            <label>{t('settings.language')}</label>
-            <select
+            <label htmlFor="settings-language">{t('settings.language')}</label>
+            <select id="settings-language"
               value={settings.language}
               onChange={(e) => updateSettings({ language: e.target.value }, true)}
             >
@@ -294,8 +282,8 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
           </div>
 
           <div className="setting-group">
-            <label>{t('settings.screenAnimation')}</label>
-            <select
+            <label htmlFor="settings-animation">{t('settings.screenAnimation')}</label>
+            <select id="settings-animation"
               value={settings.screenAnimation}
               onChange={(e) => updateSettings({ screenAnimation: e.target.value as ScreenAnimationType }, true)}
             >
@@ -308,6 +296,9 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
           </div>
         </div>
 
+        </section>
+        <section className="settings-section" aria-labelledby="general-heading">
+        <h2 id="general-heading">{t('settings.groups.general', 'General')}</h2>
         <RecentVideoSettings />
 
         {/* Eco Mode toggle */}
@@ -323,6 +314,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
               <button
                 type="button"
                 role="switch"
+                aria-label={t('settings.ecoMode')}
                 aria-checked={settings.ecoMode}
                 onClick={() => updateSettings({ ecoMode: !settings.ecoMode }, true)}
                 style={{
@@ -360,6 +352,9 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
           </div>
         </div>
 
+        </section>
+        <section className="settings-section" aria-labelledby="background-heading">
+        <h2 id="background-heading">{t('settings.groups.background', 'Background')}</h2>
         <div className="setting-row">
           <div className="setting-group">
             <label>{t('settings.backgroundSource')}</label>
@@ -367,6 +362,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
               <button
                 type="button"
                 role="switch"
+                aria-label={t('settings.backgroundSource')}
                 aria-checked={settings.use_background_image}
                 onClick={() => updateSettings({ use_background_image: !settings.use_background_image }, true)}
                 style={{
@@ -403,9 +399,10 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
           </div>
 
           <div className="setting-group" style={{ flex: '2 1 340px' }}>
-            <label>{t('settings.backgroundImage')}</label>
+            <label htmlFor="settings-background-image">{t('settings.backgroundImage')}</label>
             <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
               <input
+                id="settings-background-image"
                 type="text"
                 value={settings.background_image_path}
                 onChange={(e) => updateSettings({ background_image_path: e.target.value }, true)}
@@ -433,7 +430,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                 disabled={!settings.use_background_image}
                 style={{
                   background: theme.colors.primary,
-                  color: '#fff',
+                  color: 'var(--color-on-primary)',
                   padding: '8px 12px',
                   border: 'none',
                   borderRadius: 4,
@@ -458,13 +455,15 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
           <h3 style={{ fontSize: '14px', opacity: 0.9 }}>{t('settings.imageEffects')}</h3>
           <div className="setting-row">
             <div className="setting-group">
-              <label>
+              <label htmlFor="settings-image-opacity">
                 {t('settings.glassOpacity')}{isEmp ? '' : ` (${settings.glassOpacity}%)`}
               </label>
               <div className="slider-with-label">
                 <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '0%'}</span>
                 <input
+                  id="settings-image-opacity"
                   type="range"
+                  disabled={!settings.use_background_image}
                   min="0"
                   max="100"
                   value={settings.glassOpacity}
@@ -476,13 +475,15 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
             </div>
 
             <div className="setting-group">
-              <label>
+              <label htmlFor="settings-image-blur">
                 {t('settings.glassBlur')}{isEmp ? '' : ` (${settings.glassBlur}px)`}
               </label>
               <div className="slider-with-label">
                 <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '0px'}</span>
                 <input
+                  id="settings-image-blur"
                   type="range"
+                  disabled={!settings.use_background_image}
                   min="0"
                   max="40"
                   value={settings.glassBlur}
@@ -495,9 +496,12 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
           </div>
         </section>
 
+        </section>
+        <section className="settings-section" aria-labelledby="encoding-heading">
+        <h2 id="encoding-heading">{t('settings.groups.encoding', 'Compression and encoding')}</h2>
         <div className="setting-group">
-          <label>{t('settings.outputSuffix')}</label>
-          <input
+          <label htmlFor="settings-output-suffix">{t('settings.outputSuffix')}</label>
+          <input id="settings-output-suffix"
             type="text"
             value={settings.output_suffix}
             onChange={(e) => updateSettings({ output_suffix: e.target.value })}
@@ -505,44 +509,15 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
           />
         </div>
 
-        <div className="setting-group" ref={ffmpegSettingsRef} tabIndex={-1} aria-label={t('ffmpeg.configurationLabel')}>
-          <label>{t('ffmpeg.configurationLabel')}</label>
-          <button
-            onClick={() => setShowFfmpegManager(!showFfmpegManager)}
-            style={{
-              background: theme.colors.primary,
-              color: '#fff',
-              padding: '8px 16px',
-              border: 'none',
-              borderRadius: '4px',
-              cursor: 'pointer',
-            }}
-          >
-            {showFfmpegManager ? t('ffmpeg.toggleHide') : t('ffmpeg.toggleConfigure')}
-          </button>
-        </div>
-
-        {showFfmpegManager && isLoaded && (
-          <div className="setting-group">
-            <FfmpegManager onContinue={handleContinueOnCpu} />
+        {isLoaded && (
+          <div className="setting-group" ref={ffmpegSettingsRef} tabIndex={-1} aria-label={t('ffmpeg.setup')}>
+            <FfmpegManager onContinue={handleBack} />
           </div>
         )}
 
-        <div className="setting-group" ref={gpuSettingsRef} tabIndex={-1} aria-label={t('gpuHelp.title')}>
-          <label>{t('gpuHelp.title')}</label>
-          {!showFfmpegManager && (
-            <GpuCompatibilityCheck onContinue={handleContinueOnCpu} onConfigure={handleConfigureFfmpeg} />
-          )}
-          <RenderModeSelector
-            mode={renderMode}
-            onModeChange={(mode) => {
-              setRenderMode(mode);
-              updateSettings({ renderMode: mode }, true);
-            }}
-            gpuAvailable={gpuAvailable}
-          />
-        </div>
-
+        </section>
+        <section className="settings-section" aria-labelledby="system-heading">
+        <h2 id="system-heading">{t('settings.groups.system', 'System and network')}</h2>
         {/* Context Menu Section (Windows only) */}
         {!isMac && (
           <div className="setting-group">
@@ -594,7 +569,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                 disabled={contextMenuStatus.loading}
                 style={{
                   background: contextMenuStatus.enabled ? theme.colors.error : theme.colors.primary,
-                  color: '#fff',
+                  color: contextMenuStatus.enabled ? 'var(--color-on-error)' : 'var(--color-on-primary)',
                   padding: '10px 14px',
                   border: 'none',
                   borderRadius: 6,
@@ -629,6 +604,9 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
         {/* Network & Proxy Settings */}
         <NetworkProxySettings />
 
+        </section>
+        <section className="settings-section" aria-labelledby="about-heading">
+        <h2 id="about-heading">{t('settings.groups.about', 'About and diagnostics')}</h2>
         <div className="setting-group">
           <label>{t('logs.title')}</label>
           <div className="setting-details">
@@ -636,7 +614,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
               onClick={handleShowLogsWarning}
               style={{
                 background: theme.colors.primary,
-                color: '#fff',
+                color: 'var(--color-on-primary)',
                 padding: '10px 14px',
                 border: 'none',
                 borderRadius: 6,
@@ -711,7 +689,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                     onClick={handleInstallUpdate}
                     style={{
                       background: theme.colors.primary,
-                      color: '#fff',
+                      color: 'var(--color-on-primary)',
                       border: 'none',
                       borderRadius: 4,
                       padding: '6px 12px',
@@ -814,7 +792,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                     onClick={() => setShowRestartPrompt(true)}
                     style={{
                       background: theme.colors.success,
-                      color: '#fff',
+                      color: 'var(--color-on-success)',
                       border: 'none',
                       borderRadius: 4,
                       padding: '6px 12px',
@@ -861,6 +839,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
           </div>
         </div>
 
+        </section>
         {/* Logs Warning Modal */}
         {showLogsWarning && (
           <div
@@ -946,7 +925,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   style={{
                     flex: 1,
                     background: warningTimer > 0 ? theme.colors.border : theme.colors.primary,
-                    color: '#fff',
+                    color: warningTimer > 0 ? 'var(--color-on-border)' : 'var(--color-on-primary)',
                     padding: '12px',
                     border: 'none',
                     borderRadius: 6,
@@ -963,7 +942,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   style={{
                     flex: 1,
                     background: theme.colors.secondary,
-                    color: '#fff',
+                    color: 'var(--color-on-secondary)',
                     padding: '12px',
                     border: 'none',
                     borderRadius: 6,
@@ -1017,7 +996,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   style={{
                     flex: 1,
                     background: theme.colors.success,
-                    color: '#fff',
+                    color: 'var(--color-on-success)',
                     padding: '12px',
                     border: 'none',
                     borderRadius: 6,
@@ -1032,7 +1011,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   style={{
                     flex: 1,
                     background: theme.colors.secondary,
-                    color: '#fff',
+                    color: 'var(--color-on-secondary)',
                     padding: '12px',
                     border: 'none',
                     borderRadius: 6,

@@ -1,7 +1,18 @@
 import { invoke } from '@tauri-apps/api/tauri';
 import { Command } from '@tauri-apps/api/shell';
 
+export interface GpuCompatibility {
+  available: boolean;
+  ffmpegReady: boolean;
+  diagnostic: string | null;
+}
+
 export interface FfmpegStatus {
+  manual?: boolean;
+  ffmpeg_bytes?: number | null;
+  ffprobe_bytes?: number | null;
+  builds?: FfmpegStatus[];
+  gpu?: GpuCompatibility;
   ffmpeg_found: boolean;
   ffprobe_found: boolean;
   ffmpeg_path: string;
@@ -95,15 +106,15 @@ export async function checkFfmpegStatus(): Promise<FfmpegStatus> {
 /**
  * Search for FFmpeg in common locations (fast)
  */
-export async function searchFfmpegFast(): Promise<FfmpegStatus> {
-  return await invoke<FfmpegStatus>('search_ffmpeg_fast');
+export async function searchFfmpegFast(startup = false): Promise<FfmpegStatus> {
+  return await invoke<FfmpegStatus>('search_ffmpeg_fast', { startup });
 }
 
 /**
  * Deep search for FFmpeg (slow, scans entire system)
  */
-export async function searchFfmpegDeep(): Promise<FfmpegStatus> {
-  return await invoke<FfmpegStatus>('search_ffmpeg_deep');
+export async function searchFfmpegDeep(searchId: string): Promise<FfmpegStatus> {
+  return await invoke<FfmpegStatus>('search_ffmpeg_deep', { searchId });
 }
 
 /**
@@ -124,8 +135,8 @@ export async function resolveAbsolutePath(relativePath: string): Promise<{ path:
 /**
  * Get version output from a binary
  */
-export async function getBinaryVersion(binaryPath: string): Promise<{ output: string }> {
-  return await invoke<{ output: string }>('get_binary_version', { binaryPath });
+export async function getBinaryVersion(binaryPath: string): Promise<{ output: string; bytes?: number | null }> {
+  return await invoke<{ output: string; bytes?: number | null }>('get_binary_version', { binaryPath });
 }
 
 /**

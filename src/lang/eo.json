@@ -280,6 +280,7 @@
     "notificationSaved": "Antaŭagordo konservita"
   },
   "settings": {
+    "groups": {"appearance": "Aspekto kaj lingvo", "general": "Ĝeneralaj agordoj", "background": "Fono", "encoding": "Kunpremado kaj kodado", "system": "Sistemo kaj reto", "about": "Pri la programo kaj diagnozo"},
     "title": "Agordoj",
     "rendering": "Bildigo",
     "update_available": "Kontrolu ĝisdatigojn!",

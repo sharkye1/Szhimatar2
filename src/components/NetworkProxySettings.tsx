@@ -149,6 +149,7 @@ export const NetworkProxySettings: React.FC = () => {
       {/* Clickable Header Bar */}
       <div
         role="button"
+        aria-expanded={isExpanded}
         tabIndex={0}
         onClick={() => setIsExpanded((prev) => !prev)}
         onKeyDown={(e) => {
@@ -407,7 +408,7 @@ export const NetworkProxySettings: React.FC = () => {
                     disabled={isTesting}
                     style={{
                       background: theme.colors.primary,
-                      color: '#fff',
+                      color: 'var(--color-on-primary)',
                       padding: '10px 16px',
                       border: 'none',
                       borderRadius: 8,

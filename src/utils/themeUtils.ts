@@ -28,6 +28,8 @@ export type ThemeName = (typeof ALL_THEME_NAMES)[number];
 
 export const LIGHT_THEMES: readonly string[] = [
   'light',
+  'blue-ocean',
+  'pink',
   'sunny-yellow',
   'mint-glass',
   'paper-sepia',
