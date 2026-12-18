@@ -319,7 +319,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
         <div
           style={{
             padding: '6px 8px',
-            background: 'rgba(0, 0, 0, 0.4)',
+            background: theme.colors.background,
             borderRadius: '4px',
             border: '1px solid rgba(255, 255, 255, 0.05)',
             fontFamily: 'monospace',
@@ -379,7 +379,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
         <div
           style={{
             padding: '6px 8px',
-            background: 'rgba(0, 0, 0, 0.5)',
+            background: theme.colors.background,
             borderRadius: '4px',
             border: '1px solid rgba(239, 68, 68, 0.2)',
             fontFamily: 'monospace',
@@ -387,7 +387,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
             lineHeight: 1.4,
             whiteSpace: 'pre-wrap',
             wordBreak: 'break-word',
-            color: '#fca5a5',
+            color: theme.colors.error,
             userSelect: 'text',
             maxHeight: isModal ? '400px' : '180px',
             overflowY: 'auto',
@@ -439,7 +439,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
         <div
           style={{
             padding: '6px 8px',
-            background: 'rgba(0, 0, 0, 0.4)',
+            background: theme.colors.background,
             borderRadius: '4px',
             border: '1px solid rgba(255, 255, 255, 0.05)',
             fontFamily: 'monospace',
@@ -580,7 +580,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
           style={{
             marginTop: '6px',
             padding: '8px 10px',
-            background: 'rgba(0, 0, 0, 0.38)',
+            background: theme.colors.background,
             border: '1px solid rgba(255, 255, 255, 0.08)',
             borderRadius: '6px',
             boxSizing: 'border-box',
@@ -725,7 +725,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
                       ? `1px solid ${theme.colors.primary || '#3b82f6'}80`
                       : '1px solid rgba(255, 255, 255, 0.08)',
                     background: isActive
-                      ? `${theme.colors.primary || '#3b82f6'}26`
+                      ? `${theme.colors.primary || '#3b82f6'}15`
                       : 'rgba(255, 255, 255, 0.04)',
                     color: isActive ? (theme.colors.primary || '#60a5fa') : theme.colors.textSecondary,
                     transition: 'all 0.15s ease',
@@ -739,7 +739,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
                         padding: '0 3px',
                         borderRadius: '3px',
                         background: 'rgba(239, 68, 68, 0.2)',
-                        color: '#fca5a5',
+                        color: theme.colors.error,
                       }}
                     >
                       {tab.count}
@@ -905,7 +905,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
                   gap: '6px',
                   padding: '8px 16px',
                   borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-                  background: 'rgba(0, 0, 0, 0.2)',
+                  background: theme.colors.background,
                   flexShrink: 0,
                 }}
               >
@@ -929,7 +929,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
                           ? `1px solid ${theme.colors.primary || '#3b82f6'}80`
                           : '1px solid rgba(255, 255, 255, 0.08)',
                         background: isActive
-                          ? `${theme.colors.primary || '#3b82f6'}26`
+                          ? `${theme.colors.primary || '#3b82f6'}15`
                           : 'rgba(255, 255, 255, 0.04)',
                         color: isActive ? (theme.colors.primary || '#60a5fa') : theme.colors.textSecondary,
                         transition: 'all 0.15s ease',
@@ -943,7 +943,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
                             padding: '0 4px',
                             borderRadius: '3px',
                             background: 'rgba(239, 68, 68, 0.2)',
-                            color: '#fca5a5',
+                            color: theme.colors.error,
                           }}
                         >
                           {tab.count}
@@ -976,7 +976,7 @@ export const TechnicalDetailsViewer: React.FC<TechnicalDetailsViewerProps> = ({
                   justifyContent: 'space-between',
                   padding: '8px 16px',
                   borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-                  background: 'rgba(0, 0, 0, 0.25)',
+                  background: theme.colors.background,
                   fontSize: '0.74rem',
                   color: theme.colors.textSecondary,
                   flexShrink: 0,

@@ -137,7 +137,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
               borderRadius: '4px',
               fontSize: '0.75rem',
               fontWeight: 'bold',
-              background: `${statusDisplay.color}20`,
+              background: `${statusDisplay.color}15`,
               color: statusDisplay.color,
               whiteSpace: 'nowrap',
               flexShrink: 0,
@@ -181,8 +181,8 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
           {job.assignedSlot && job.status !== 'pending' && (
             <span className="queue-detail-badge"
               style={{
-                background: job.assignedSlot === 'gpu' ? theme.colors.success : theme.colors.primary,
-                color: '#fff',
+                background: job.assignedSlot === 'gpu' ? 'var(--fill-success)' : 'var(--fill-primary)',
+                color: job.assignedSlot === 'gpu' ? 'var(--color-on-success)' : 'var(--color-on-primary)',
                 padding: '2px 6px',
                 borderRadius: '4px',
                 fontSize: '0.7rem',
@@ -232,7 +232,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
 
           {/* Stop button for processing/paused tasks */}
           {(job.status === 'processing' || job.status === 'paused') && onStopJob && (
-            <button
+            <button data-tone="warning"
               onClick={() => onStopJob(job.id)}
               style={{
                 display: 'flex',
@@ -250,7 +250,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
                 transition: 'all 0.15s ease',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = `${theme.colors.warning}30`;
+                e.currentTarget.style.background = `${theme.colors.warning}19`;
                 e.currentTarget.style.borderColor = theme.colors.warning;
               }}
               onMouseLeave={(e) => {
@@ -266,7 +266,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
           {/* Re-render buttons for completed, error, and stopped tasks */}
           {(job.status === 'completed' || job.status === 'error' || job.status === 'stopped') && (
             <>
-              <button
+              <button data-tone="success"
                 onClick={() => onAddToQueue(job.inputPath, job.outputPath, job.trimStartSec, job.trimEndSec)}
                 style={{
                   display: 'flex',
@@ -284,7 +284,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
                   transition: 'all 0.15s ease',
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = `${theme.colors.success}30`;
+                  e.currentTarget.style.background = `${theme.colors.success}19`;
                   e.currentTarget.style.borderColor = theme.colors.success;
                 }}
                 onMouseLeave={(e) => {
@@ -320,7 +320,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
                   transition: 'all 0.15s ease',
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = `${theme.colors.primary}30`;
+                  e.currentTarget.style.background = `${theme.colors.primary}19`;
                   e.currentTarget.style.borderColor = theme.colors.primary;
                 }}
                 onMouseLeave={(e) => {
@@ -337,7 +337,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
           {/* Show in Explorer button for completed tasks */}
           {job.status === 'completed' && job.outputPath && (
             <>
-            <button
+            <button data-tone="success"
               onClick={() => onShowInExplorer(job.outputPath)}
               style={{
                 display: 'flex',
@@ -355,7 +355,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
                 transition: 'all 0.15s ease',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = `${theme.colors.success}30`;
+                e.currentTarget.style.background = `${theme.colors.success}19`;
                 e.currentTarget.style.borderColor = theme.colors.success;
               }}
               onMouseLeave={(e) => {
@@ -366,7 +366,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
             >
               <Folder size={14} strokeWidth={1.5} /> {t('queue.show')}
             </button>
-            <button
+            <button data-tone="success"
               onClick={handleCopyFile}
               disabled={copied}
               style={{
@@ -375,7 +375,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
                 gap: '4px',
                 padding: '4px 8px',
                 height: '28px',
-                background: copied ? `${theme.colors.success}30` : `${theme.colors.success}15`,
+                background: copied ? `${theme.colors.success}19` : `${theme.colors.success}15`,
                 border: copied ? `1px solid ${theme.colors.success}` : `1px solid ${theme.colors.success}40`,
                 borderRadius: '6px',
                 color: theme.colors.success,
@@ -386,7 +386,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
               }}
               onMouseEnter={(e) => {
                 if (copied) return;
-                e.currentTarget.style.background = `${theme.colors.success}30`;
+                e.currentTarget.style.background = `${theme.colors.success}19`;
                 e.currentTarget.style.borderColor = theme.colors.success;
               }}
               onMouseLeave={(e) => {
@@ -406,7 +406,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
             job.status === 'completed' ||
             job.status === 'error' ||
             job.status === 'stopped') && (
-            <button
+            <button data-tone="error"
               onClick={() => onRemoveJob(job.id)}
               style={{
                 display: 'flex',
@@ -424,7 +424,7 @@ export const RenderJobItem: React.FC<RenderJobItemProps> = React.memo(({
                 transition: 'all 0.15s ease',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = `${theme.colors.error}30`;
+                e.currentTarget.style.background = `${theme.colors.error}19`;
                 e.currentTarget.style.borderColor = theme.colors.error;
               }}
               onMouseLeave={(e) => {

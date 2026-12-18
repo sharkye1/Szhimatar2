@@ -188,7 +188,7 @@ export const NetworkProxySettings: React.FC = () => {
               background: summary.isActive
                 ? 'rgba(34, 197, 94, 0.15)'
                 : 'rgba(255, 255, 255, 0.08)',
-              color: summary.isActive ? '#4ade80' : theme.colors.textSecondary,
+              color: summary.isActive ? theme.colors.success : theme.colors.textSecondary,
               flexShrink: 0,
             }}
           >
@@ -212,7 +212,7 @@ export const NetworkProxySettings: React.FC = () => {
               background: summary.isActive
                 ? 'rgba(34, 197, 94, 0.12)'
                 : 'rgba(255, 255, 255, 0.06)',
-              color: summary.isActive ? '#4ade80' : theme.colors.textSecondary,
+              color: summary.isActive ? theme.colors.success : theme.colors.textSecondary,
               border: `1px solid ${
                 summary.isActive ? 'rgba(34, 197, 94, 0.3)' : 'rgba(255, 255, 255, 0.1)'
               }`,
@@ -297,7 +297,7 @@ export const NetworkProxySettings: React.FC = () => {
                   <div
                     style={{
                       marginTop: 2,
-                      color: summary.isActive ? '#4ade80' : theme.colors.textSecondary,
+                      color: summary.isActive ? theme.colors.success : theme.colors.textSecondary,
                       flexShrink: 0,
                     }}
                   >
@@ -407,7 +407,7 @@ export const NetworkProxySettings: React.FC = () => {
                     onClick={handleTestProxy}
                     disabled={isTesting}
                     style={{
-                      background: theme.colors.primary,
+                      background: 'var(--fill-primary)',
                       color: 'var(--color-on-primary)',
                       padding: '10px 16px',
                       border: 'none',

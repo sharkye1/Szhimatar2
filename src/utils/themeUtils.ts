@@ -1,3 +1,4 @@
+export const PROCEDURAL_THEME = 'procedural';
 export const ROSEA_THEME_NAME = 'rosea';
 
 const RANDOM_THEME_NAMES = [
@@ -39,8 +40,9 @@ export const LIGHT_THEMES: readonly string[] = [
 /**
  * Checks whether the given theme is considered a light theme.
  */
-export const isLightTheme = (name: string): boolean => {
-  return LIGHT_THEMES.includes(name);
+export const isLightTheme = (theme: string | { name: string; isLight?: boolean }): boolean => {
+  if (typeof theme === 'string') return LIGHT_THEMES.includes(theme);
+  return theme.isLight ?? LIGHT_THEMES.includes(theme.name);
 };
 
 /**

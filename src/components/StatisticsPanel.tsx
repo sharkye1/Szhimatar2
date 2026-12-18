@@ -237,8 +237,8 @@ const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ onClose }) => {
               onClick={() => setFilter(f)}
               className={filter === f ? 'active' : ''}
               style={{
-                background: filter === f ? theme.colors.primary : theme.colors.background,
-                color: filter === f ? '#fff' : theme.colors.text,
+                background: filter === f ? 'var(--fill-primary)' : theme.colors.background,
+                color: filter === f ? 'var(--color-on-primary)' : theme.colors.text,
                 borderColor: theme.colors.border,
               }}
             >
@@ -249,13 +249,13 @@ const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ onClose }) => {
         <div className="action-buttons">
           <button
             onClick={handleExport}
-            style={{ background: theme.colors.primary, color: '#fff', display: 'flex', alignItems: 'center', gap: '6px' }}
+            style={{ background: 'var(--fill-primary)', color: 'var(--color-on-primary)', display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <Download size={16} strokeWidth={1.5} /> {t('stats.export')}
           </button>
           <button
             onClick={() => setShowConfirmClear(true)}
-            style={{ background: theme.colors.error, color: '#fff', display: 'flex', alignItems: 'center', gap: '6px' }}
+            style={{ background: 'var(--fill-error)', color: 'var(--color-on-error)', display: 'flex', alignItems: 'center', gap: '6px' }}
           >
             <Trash2 size={16} strokeWidth={1.5} /> {t('stats.clear')}
           </button>
@@ -376,7 +376,7 @@ const StatisticsPanel: React.FC<StatisticsPanelProps> = ({ onClose }) => {
               </button>
               <button
                 onClick={handleClear}
-                style={{ background: theme.colors.error, color: '#fff' }}
+                style={{ background: 'var(--fill-error)', color: 'var(--color-on-error)' }}
               >
                 {t('stats.clear')}
               </button>

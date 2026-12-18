@@ -7,6 +7,7 @@ import { LanguageProvider } from './contexts/LanguageContext';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import MainWindow from './pages/MainWindow';
 import MotionScreen from './components/MotionScreen';
+import { useGlass } from './glass/useGlass';
 import CursorGlow from './components/CursorGlow';
 import DragDropOverlay from './components/DragDropOverlay';
 
@@ -43,8 +44,10 @@ function AppContent() {
   const [cliFiles, setCliFiles] = useState<string[]>([]);
   const clearCliFiles = React.useCallback(() => setCliFiles([]), []);
 
+  useGlass(settings.ecoMode, screenAnimation !== 'none');
+
   // Sync eco-mode class on body
-  useEffect(() => {
+  React.useLayoutEffect(() => {
     document.body.classList.toggle('eco-mode', !!settings.ecoMode);
   }, [settings.ecoMode]);
 
@@ -110,6 +113,8 @@ function AppContent() {
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && currentScreen !== 'main') {
+        if (e.defaultPrevented || (e.target instanceof Element &&
+          (e.target.closest('option') || (CSS.supports('selector(:open)') && document.querySelector('select:open'))))) return;
         setCurrentScreen('main');
       }
     };
@@ -169,7 +174,7 @@ function AppContent() {
   const goBack = () => setCurrentScreen('main');
 
   const renderScreen = (key: string, content: JSX.Element) => {
-    return <MotionScreen key={key} animationType={screenAnimation}>{content}</MotionScreen>;
+    return <MotionScreen key={key} animationType={settings.ecoMode ? 'none' : screenAnimation}>{content}</MotionScreen>;
   };
 
   const getCurrentScreenContent = (): JSX.Element => {
@@ -226,7 +231,7 @@ function AppContent() {
   return (
     <>
       <div className="app-background" />
-      <CursorGlow />
+      {!settings.ecoMode && screenAnimation !== 'none' && <CursorGlow />}
       <DragDropOverlay />
           
           {/* Main app container */}

@@ -1,8 +1,8 @@
-import React, { createContext, useContext, useEffect, useMemo, ReactNode } from 'react';
+import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, ReactNode } from 'react';
 import { convertFileSrc } from '@tauri-apps/api/tauri';
 import { useSettings } from './SettingsContext';
-import { isLightTheme, getRandomThemeName, ROSEA_THEME_NAME } from '../utils/themeUtils';
-export { isLightTheme, getRandomThemeName };
+import { getRandomThemeName, PROCEDURAL_THEME, ROSEA_THEME_NAME } from '../utils/themeUtils';
+export { isLightTheme, getRandomThemeName } from '../utils/themeUtils';
 import lightTheme from '../themes/light.json';
 import darkRedTheme from '../themes/dark-red.json';
 import blueOceanTheme from '../themes/blue-ocean.json';
@@ -24,27 +24,14 @@ import tokyoNightTheme from '../themes/tokyo-night.json';
 import warmAmberTheme from '../themes/warm-amber.json';
 import roseaTheme from '../themes/rosea.json';
 
-export interface Theme {
-  name: string;
-  colors: {
-    background: string;
-    surface: string;
-    primary: string;
-    secondary: string;
-    text: string;
-    textSecondary: string;
-    border: string;
-    success: string;
-    warning: string;
-    error: string;
-    hover: string;
-    active?: string;
-    pending?: string;
-  };
-}
+import { accents, imageScrim, resolveTheme, type Theme, type ResolvedTheme } from '../utils/themePalette';
+import { channels, onColor } from '../utils/themeColors';
+import { generateTheme, newThemeSeed } from '../utils/proceduralTheme';
+export type { Theme } from '../utils/themePalette';
 
 interface ThemeContextType {
-  theme: Theme;
+  theme: ResolvedTheme;
+  regenerate: (seed?: number) => void;
   themeName: string;
   modifiedTheme: boolean;
   randomTheme: boolean;
@@ -84,15 +71,6 @@ const themes: Record<string, Theme> = {
   'tokyo-night': tokyoNightTheme,
   'warm-amber': warmAmberTheme,
   [ROSEA_THEME_NAME]: roseaTheme,
-};
-
-// Convert hex color to RGB values
-const hexToRgb = (hex: string): string => {
-  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
-  if (result) {
-    return `${parseInt(result[1], 16)}, ${parseInt(result[2], 16)}, ${parseInt(result[3], 16)}`;
-  }
-  return '13, 27, 42'; // fallback dark blue
 };
 
 // Background images mapping for themes (animated gradients)
@@ -155,7 +133,11 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const { settings, updateSettings } = useSettings();
 
   const themeName = settings.theme || 'light';
-  const baseTheme = themes[themeName] || themes.light;
+  const preset = themes[themeName] ?? themes.light;
+  const gradient = themeBackgrounds[themeName] ?? themeBackgrounds.light;
+  const baseTheme = useMemo(() => settings.sessionTheme ??
+    resolveTheme(preset, gradient.match(/#[a-f0-9]{6}/gi) ?? []),
+    [settings.sessionTheme, preset, gradient]);
   const modifiedTheme = settings.modifiedTheme;
   const randomTheme = !!settings.randomTheme;
   const useImageBackground = settings.use_background_image;
@@ -163,71 +145,52 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const glassOpacity = settings.glassOpacity;
   const glassBlur = settings.glassBlur;
 
-  const effectiveTheme = useMemo(() => {
-    if (!modifiedTheme) return baseTheme;
+  // Keep the legacy serialized preference, but never recolor semantic roles.
+  const seed = settings.sessionTheme?.seed ?? 0;
 
-    const { primary, active, pending } = baseTheme.colors;
-    return {
-      ...baseTheme,
-      colors: {
-        ...baseTheme.colors,
-        success: primary,
-        warning: primary,
-        error: primary,
-        ...(active && { active: primary }),
-        ...(pending && { pending: primary }),
-      },
-    };
-  }, [baseTheme, modifiedTheme]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    // Apply theme colors to CSS variables
+  useLayoutEffect(() => {
     const root = document.documentElement;
     if (themeName === ROSEA_THEME_NAME) {
-      root.dataset.rosea = modifiedTheme ? 'monochrome' : 'color';
+      root.dataset.rosea = 'color';
     } else {
       delete root.dataset.rosea;
     }
-    const colors = effectiveTheme.colors;
-    const palette = {
-      ...colors,
-      active: colors.active ?? colors.primary,
-      pending: colors.pending ?? colors.textSecondary,
-    };
-    Object.entries(palette).forEach(([key, value]) => {
+    const { colors, fills, isLight } = baseTheme;
+    root.dataset.theme = isLight ? 'light' : 'dark';
+    root.style.colorScheme = root.dataset.theme;
+    root.toggleAttribute('data-procedural', themeName === PROCEDURAL_THEME);
+    root.toggleAttribute('data-clear-glass', modifiedTheme);
+    for (const [key, value] of Object.entries(colors)) {
       root.style.setProperty(`--color-${key}`, value);
-    });
-
-    // Choose readable text for the current solid primary color.
-    for (const [name, color] of [['primary', colors.primary], ['error', colors.error], ['success', colors.success], ['secondary', colors.secondary], ['border', colors.border]] as const) {
-      const channels = color.replace('#', '').match(/.{2}/g)?.map(v => parseInt(v, 16) / 255);
-      if (channels?.length === 3 && channels.every(Number.isFinite)) {
-        const luminance = channels.map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-          .reduce((sum, v, index) => sum + v * [0.2126, 0.7152, 0.0722][index], 0);
-        root.style.setProperty(`--color-on-${name}`, luminance > 0.179 ? '#000000' : '#ffffff');
-      }
+    }
+    for (const role of [...accents, 'start', 'border'] as const) {
+      root.style.setProperty(`--fill-${role}`, fills[role]);
+      root.style.setProperty(`--color-on-${role}`, onColor(fills[role]));
     }
 
-    // Set RGB variables for glassmorphism
-    root.style.setProperty('--theme-bg-rgb', hexToRgb(baseTheme.colors.background));
-    root.style.setProperty('--primary-rgb', hexToRgb(baseTheme.colors.primary));
-    root.style.setProperty('--secondary-rgb', hexToRgb(baseTheme.colors.secondary));
-    root.style.setProperty('--surface-rgb', hexToRgb(baseTheme.colors.surface));
-
-    // Set light/dark theme specific variables
-    const isLight = isLightTheme(themeName);
+    root.style.setProperty('--theme-bg-rgb', channels(colors.background).join(', '));
+    root.style.setProperty('--primary-rgb', channels(fills.primary).join(', '));
+    root.style.setProperty('--secondary-rgb', channels(fills.secondary).join(', '));
+    root.style.setProperty('--surface-rgb', channels(colors.surface).join(', '));
+    root.style.setProperty('--theme-gradient', themeName === PROCEDURAL_THEME
+      ? `linear-gradient(-45deg, ${baseTheme.stops.join(', ')})` : gradient);
+    root.style.setProperty('--flow-origin', (12 + seed % 58) + '%');
+    root.style.setProperty('--flow-time', (32 + seed % 17) + 's');
+    root.style.setProperty('--image-scrim', String(isLight ? imageScrim.light : imageScrim.dark));
     root.style.setProperty('--bg-brightness', isLight ? '1.0' : '0.7');
-    root.style.setProperty('--bg-overlay-opacity', useImageBackground ? '0.05' : (isLight ? '0.3' : '0.4'));
+    root.style.setProperty('--bg-overlay-opacity', isLight ? '0.3' : '0.4');
 
     // UI Glass variables
     root.style.setProperty('--glass-opacity', isLight ? '0.25' : '0.15');
     root.style.setProperty('--glass-border-color', isLight ? 'rgba(0, 0, 0, 0.08)' : 'rgba(255, 255, 255, 0.1)');
+    root.style.setProperty('--glass-opacity-light', isLight ? '0.15' : '0.08');
+  }, [baseTheme, seed, gradient, themeName, modifiedTheme]);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
     const isEcoMode = !!settings.ecoMode;
     const effectiveGlassBlur = isEcoMode ? 0 : glassBlur;
     root.style.setProperty('--glass-blur', isEcoMode ? '0px' : '12px');
-    root.style.setProperty('--glass-opacity-light', isLight ? '0.15' : '0.08');
     root.style.setProperty('--glass-blur-light', isEcoMode ? '0px' : '8px');
 
     // Background Image variables based on user sliders
@@ -236,63 +199,32 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
     root.style.setProperty('--bg-image-blur', `${effectiveGlassBlur}px`);
     const scale = 1 + (effectiveGlassBlur * 0.003);
     root.style.setProperty('--bg-image-scale', `${scale}`);
+  }, [glassOpacity, glassBlur, settings.ecoMode]);
 
-    // Set background for the app-background element
-    const bgElement = document.querySelector('.app-background') as HTMLElement;
-    const applyThemeGradient = () => {
-      if (!bgElement) return;
-      bgElement.classList.remove('has-image-background');
-      const bgStyle = themeBackgrounds[themeName] || themeBackgrounds['dark-blue'];
-      bgElement.style.backgroundImage = '';
-      bgElement.style.background = bgStyle;
-      bgElement.style.backgroundSize = 'cover';
-      bgElement.style.backgroundPosition = 'center';
-      bgElement.style.backgroundRepeat = 'no-repeat';
-      bgElement.style.backgroundColor = '';
-      bgElement.style.animation = 'none';
-    };
-
-    const applyImageBackground = async () => {
-      if (!bgElement) return;
-
-      const fileUrl = await resolveBackgroundImageUrl(backgroundImagePath);
-      if (cancelled) return;
-      if (!fileUrl) {
-        console.warn('[ThemeContext] Background image failed to load:', backgroundImagePath);
-        applyThemeGradient();
-        return;
-      }
-
-      bgElement.classList.add('has-image-background');
-      bgElement.style.background = `transparent url("${fileUrl}") center / cover no-repeat`;
-      bgElement.style.backgroundImage = `url("${fileUrl}")`;
-      bgElement.style.backgroundSize = 'cover';
-      bgElement.style.backgroundPosition = 'center';
-      bgElement.style.backgroundRepeat = 'no-repeat';
-      bgElement.style.backgroundColor = 'transparent';
-      bgElement.style.animation = 'none';
-    };
-
-    if (bgElement) {
-      if (useImageBackground && backgroundImagePath) {
-        applyImageBackground();
-      } else {
-        applyThemeGradient();
-      }
-    }
+  useEffect(() => {
+    const background = document.querySelector<HTMLElement>('.app-background');
+    if (!background || !useImageBackground || !backgroundImagePath) return;
+    let cancelled = false;
+    void resolveBackgroundImageUrl(backgroundImagePath).then(url => {
+      if (cancelled || !url) return;
+      background.style.backgroundImage = `url("${url}")`;
+      background.classList.add('has-image-background');
+    }).catch(error => console.warn('[ThemeContext] Background image failed to load:', error));
 
     return () => {
       cancelled = true;
+      background.classList.remove('has-image-background');
+      background.style.backgroundImage = '';
     };
-  }, [baseTheme, effectiveTheme, themeName, modifiedTheme, useImageBackground, backgroundImagePath, glassOpacity, glassBlur, settings.ecoMode]);
+  }, [useImageBackground, backgroundImagePath]);
+
+  const regenerate = (seed = newThemeSeed()) => {
+    updateSettings({ theme: PROCEDURAL_THEME, randomTheme: false, sessionTheme: generateTheme(seed) }, true);
+  };
 
   const setTheme = (name: string) => {
-    if (themes[name]) {
-      const manualSelection = name === ROSEA_THEME_NAME
-        ? { theme: name, randomTheme: false }
-        : { theme: name };
-      updateSettings(manualSelection, true);
-    }
+    if (name === PROCEDURAL_THEME) regenerate();
+    else if (themes[name]) updateSettings({ theme: name, randomTheme: false, sessionTheme: undefined }, true);
   };
 
   const setModifiedTheme = (value: boolean) => {
@@ -302,7 +234,7 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   const setRandomTheme = (value: boolean) => {
     if (value) {
       const nextTheme = getRandomThemeName(themeName);
-      updateSettings({ randomTheme: true, theme: nextTheme }, true);
+      updateSettings({ randomTheme: true, theme: nextTheme, sessionTheme: undefined }, true);
     } else {
       updateSettings({ randomTheme: false }, true);
     }
@@ -327,11 +259,12 @@ export const ThemeProvider: React.FC<{ children: ReactNode }> = ({ children }) =
   return (
     <ThemeContext.Provider
       value={{
-        theme: effectiveTheme,
+        theme: baseTheme,
         themeName,
         modifiedTheme,
         randomTheme,
         setTheme,
+        regenerate,
         setModifiedTheme,
         setRandomTheme,
         useImageBackground,

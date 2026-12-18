@@ -1274,24 +1274,24 @@ const MainWindow: React.FC<MainWindowProps> = ({
       >
         <div className="header-row" data-tauri-drag-region>
           {/* Left group: Video, Audio */}
-          <div className={`header-group header-group--left ${isHeaderCollapsed ? 'is-hidden' : ''}`} data-tauri-drag-region>
+          <div aria-hidden={isHeaderCollapsed} className={`header-group header-group--left ${isHeaderCollapsed ? 'is-hidden' : ''}`} data-tauri-drag-region>
             <button
-              className="header-nav-btn"
+              tabIndex={isHeaderCollapsed ? -1 : 0} className="header-nav-btn"
               onClick={(e) => {
                 e.stopPropagation();
                 onNavigate('video');
               }}
-              style={{ background: theme.colors.primary, color: '#fff' }}
+              style={{ background: 'var(--fill-primary)', color: 'var(--color-on-primary)' }}
             >
               <Film size={18} strokeWidth={1.5} /> <span>{t('video.title')}</span>
             </button>
             <button
-              className="header-nav-btn"
+              tabIndex={isHeaderCollapsed ? -1 : 0} className="header-nav-btn"
               onClick={(e) => {
                 e.stopPropagation();
                 onNavigate('audio');
               }}
-              style={{ background: theme.colors.primary, color: '#fff' }}
+              style={{ background: 'var(--fill-primary)', color: 'var(--color-on-primary)' }}
             >
               <Volume2 size={18} strokeWidth={1.5} /> <span>{t('audio.title')}</span>
             </button>
@@ -1301,7 +1301,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
           <div className="header-group header-group--center" data-tauri-drag-region>
             <button
               type="button"
-              className={`dynamic-island ${isHeaderCollapsed ? 'dynamic-island--collapsed' : 'dynamic-island--expanded'}`}
+              aria-expanded={!isHeaderCollapsed} className={`dynamic-island ${isHeaderCollapsed ? 'dynamic-island--collapsed' : 'dynamic-island--expanded'}`}
               onClick={(e) => {
                 e.stopPropagation();
                 handleToggleHeaderCollapsed(!isHeaderCollapsed);
@@ -1309,58 +1309,35 @@ const MainWindow: React.FC<MainWindowProps> = ({
               title={isHeaderCollapsed ? t('header.expand') : t('header.collapse')}
               aria-label={isHeaderCollapsed ? t('header.expand') : t('header.collapse')}
             >
-              <AnimatePresence mode="wait" initial={false}>
-                {isHeaderCollapsed ? (
-                  <motion.div
-                    key="island-content-collapsed"
-                    className="dynamic-island-inner"
-                    initial={{ opacity: 0, scale: 0.94 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.94 }}
-                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    <span className="dynamic-island-title">{t('app.title')}</span>
-                    <ChevronDown size={15} strokeWidth={2.4} className="dynamic-island-icon" />
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="island-content-expanded"
-                    className="dynamic-island-inner"
-                    initial={{ opacity: 0, scale: 0.94 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.94 }}
-                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                  >
-                    <span className="dynamic-island-title">{t('app.title')}</span>
-                    <ChevronUp size={15} strokeWidth={2.4} className="dynamic-island-icon" />
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <span className="dynamic-island-inner">
+                <span className="dynamic-island-title">{t('app.title')}</span>
+                <ChevronDown size={15} strokeWidth={2.4} className="dynamic-island-icon" />
+              </span>
             </button>
           </div>
 
           {/* Right group: Statistics, Settings */}
-          <div className={`header-group header-group--right ${isHeaderCollapsed ? 'is-hidden' : ''}`} data-tauri-drag-region>
+          <div aria-hidden={isHeaderCollapsed} className={`header-group header-group--right ${isHeaderCollapsed ? 'is-hidden' : ''}`} data-tauri-drag-region>
             <button
-              className="header-nav-btn"
+              tabIndex={isHeaderCollapsed ? -1 : 0} className="header-nav-btn"
               onClick={(e) => {
                 e.stopPropagation();
                 setShowStats(true);
               }}
-              style={{ background: theme.colors.primary, color: '#fff' }}
+              style={{ background: 'var(--fill-secondary)', color: 'var(--color-on-secondary)' }}
             >
               <BarChart3 size={18} strokeWidth={1.5} /> <span>{t('stats.title')}</span>
             </button>
             <button 
-              className="header-nav-btn"
+              tabIndex={isHeaderCollapsed ? -1 : 0} className="header-nav-btn"
               data-update-available={updateAvailable || undefined}
               onClick={(e) => {
                 e.stopPropagation();
                 onNavigate('general');
               }} 
               style={{ 
-                background: updateAvailable ? theme.colors.success : theme.colors.secondary, 
-                color: '#fff',
+                background: updateAvailable ? 'var(--fill-success)' : 'var(--fill-secondary)',
+                color: updateAvailable ? 'var(--color-on-success)' : 'var(--color-on-secondary)',
                 animation: updateAvailable ? 'pulse 2s infinite' : 'none',
               }}
             >
@@ -1391,9 +1368,9 @@ const MainWindow: React.FC<MainWindowProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: '10px',
-              background: 'rgba(18, 18, 20, 0.95)',
+              background: theme.colors.surfaceRaised,
               border: `1px solid ${theme.colors.warning}`,
-              color: '#fff',
+              color: theme.colors.text,
               fontSize: '0.95rem',
               lineHeight: 1.4,
               boxShadow: '0 12px 32px rgba(0, 0, 0, 0.35)',
@@ -1411,8 +1388,8 @@ const MainWindow: React.FC<MainWindowProps> = ({
               aria-label="Close network warning"
               style={{
                 border: `1px solid ${theme.colors.warning}`,
-                background: theme.colors.warning,
-                color: '#111',
+                background: 'var(--fill-warning)',
+                color: 'var(--color-on-warning)',
                 borderRadius: '6px',
                 width: '30px',
                 height: '30px',
@@ -1461,10 +1438,9 @@ const MainWindow: React.FC<MainWindowProps> = ({
               onClick={handleSelectOutputFolder}
               disabled={mainScreenSettings.saveInSourceDirectory}
               style={{
-                background: theme.colors.primary,
-                color: '#fff',
+                background: mainScreenSettings.saveInSourceDirectory ? theme.colors.accentMuted : 'var(--fill-primary)',
+                color: mainScreenSettings.saveInSourceDirectory ? theme.colors.textSecondary : 'var(--color-on-primary)',
                 flexShrink: 0,
-                opacity: mainScreenSettings.saveInSourceDirectory ? 0.5 : 1,
                 cursor: mainScreenSettings.saveInSourceDirectory ? 'not-allowed' : 'pointer',
               }}
               title={mainScreenSettings.customOutputPath || t('main.outputFolder')}
@@ -1485,13 +1461,13 @@ const MainWindow: React.FC<MainWindowProps> = ({
               title={t('main.saveInSourceDirectory')}
               initial={false}
               animate={{
-                backgroundColor: mainScreenSettings.saveInSourceDirectory ? theme.colors.primary : 'rgba(var(--theme-bg-rgb), 0.22)',
-                color: mainScreenSettings.saveInSourceDirectory ? '#fff' : theme.colors.textSecondary,
+                backgroundColor: mainScreenSettings.saveInSourceDirectory ? 'var(--fill-primary)' : 'rgba(var(--theme-bg-rgb), 0.22)',
+                color: mainScreenSettings.saveInSourceDirectory ? 'var(--color-on-primary)' : theme.colors.textSecondary,
               }}
               transition={{ type: 'spring', stiffness: 260, damping: 20 }}
               style={{ flexShrink: 0, border: `1px solid ${theme.colors.border}` }}
             >
-              <FolderSyncIcon color={mainScreenSettings.saveInSourceDirectory ? '#fff' : theme.colors.text} />
+              <FolderSyncIcon color="currentColor" />
             </motion.button>
           </div>
 
@@ -1588,7 +1564,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
                     className="action-bar-btn action-bar-btn--success"
                     onClick={handleDownloadMedia}
                     disabled={!downloadUrl.trim() || isStartingDownload || downloadRangeInvalid}
-                    style={{ background: theme.colors.success, color: '#fff', flexShrink: 0 }}
+                    style={{ background: 'var(--fill-tertiary)', color: 'var(--color-on-tertiary)', flexShrink: 0 }}
                   >
                     {isLoadingDownloadFormats || isStartingDownload
                       ? <Loader2 size={15} strokeWidth={2} className="download-spinner" />
@@ -1695,7 +1671,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
                       className="action-bar-btn action-bar-btn--success"
                       onClick={() => { handleDownloadMedia(); }}
                       disabled={!downloadUrl.trim() || isStartingDownload || downloadRangeInvalid}
-                      style={{ background: theme.colors.success, color: '#fff', flexShrink: 0 }}
+                      style={{ background: 'var(--fill-tertiary)', color: 'var(--color-on-tertiary)', flexShrink: 0 }}
                     >
                       {isLoadingDownloadFormats || isStartingDownload
                         ? <Loader2 size={15} strokeWidth={2} className="download-spinner" />
@@ -1815,9 +1791,7 @@ const MainWindow: React.FC<MainWindowProps> = ({
             className="ctrl-btn"
             onClick={handleStart}
             disabled={isProcessing || jobs.length === 0 || pendingJobs === 0}
-            style={{ background: theme.colors.active ?? theme.colors.success, color: '#fff' }}
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
+            style={{ background: 'var(--fill-start)', color: 'var(--color-on-start)' }}
             transition={{ type: 'spring', stiffness: 380, damping: 22 }}
           >
             <Play size={17} strokeWidth={1.8} /> {t('main.start')}
@@ -1826,20 +1800,16 @@ const MainWindow: React.FC<MainWindowProps> = ({
             className="ctrl-btn"
             onClick={handlePause}
             disabled={!isProcessing}
-            style={{ background: theme.colors.warning, color: '#fff' }}
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
+            style={{ background: 'var(--fill-warning)', color: 'var(--color-on-warning)' }}
             transition={{ type: 'spring', stiffness: 380, damping: 22 }}
           >
             {isPaused ? <Play size={17} strokeWidth={1.8} /> : <Pause size={17} strokeWidth={1.8} />} {t('main.pause')}
           </motion.button>
           <motion.button
-            className="ctrl-btn"
+            className="ctrl-btn ctrl-stop"
             onClick={handleStop}
             disabled={!isProcessing}
-            style={{ background: theme.colors.error, color: '#fff' }}
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
+            style={{ background: 'var(--fill-error)', color: 'var(--color-on-error)' }}
             transition={{ type: 'spring', stiffness: 380, damping: 22 }}
           >
             <Square size={17} strokeWidth={1.8} /> {t('main.stop')}

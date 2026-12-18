@@ -2980,6 +2980,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn theme_selection_round_trip() {
+        let mut legacy = serde_json::to_value(Settings::default()).unwrap();
+        legacy.as_object_mut().unwrap().remove("randomTheme");
+        let mut settings: Settings = serde_json::from_value(legacy).unwrap();
+        assert!(!settings.random_theme);
+        for (theme, random) in [("procedural", false), ("dark-blue", true), ("rosea", false)] {
+            settings.theme = theme.into();
+            settings.random_theme = random;
+            let stored = serde_json::to_string(&settings).unwrap();
+            let loaded: Settings = serde_json::from_str(&stored).unwrap();
+            assert_eq!(loaded.theme, theme);
+            assert_eq!(loaded.random_theme, random);
+        }
+    }
+
+    #[test]
     fn test_parse_time_to_seconds() {
         assert_eq!(parse_time_to_seconds("00:00:05.50"), Some(5.50));
         assert_eq!(parse_time_to_seconds("00:01:23.45"), Some(83.45));

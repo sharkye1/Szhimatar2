@@ -5,13 +5,16 @@ import { checkFfmpegStatus, type FfmpegStatus, type GpuCompatibility } from '../
 import { isMacOS } from '../utils/platform';
 import { sanitizeRenderMode } from '../services/RenderScheduler';
 import RenderService from '../services/RenderService';
-import { getRandomThemeName } from '../utils/themeUtils';
+import { generateTheme, newThemeSeed } from '../utils/proceduralTheme';
+import { getRandomThemeName, PROCEDURAL_THEME } from '../utils/themeUtils';
 import { DEFAULT_RECENT_VIDEOS, type RecentVideoSettings } from '../utils/recentVideos';
 
 export type ScreenAnimationType = 'default' | 'soft-blur' | 'physics' | 'scale-fade' | 'none';
 
 export interface AppSettings {
   theme: string;
+  // Session only. The persisted theme name selects a fresh seed on launch.
+  sessionTheme?: ReturnType<typeof generateTheme>;
   modifiedTheme: boolean;
   randomTheme: boolean;
   language: string;
@@ -97,6 +100,7 @@ interface SettingsProviderProps {
 
 export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) => {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [settingsReady, setSettingsReady] = useState(false);
   const [isLoaded, setIsLoaded] = useState<boolean>(false);
   const [gpuCompatibility, setGpuCompatibility] = useState<GpuCompatibility | null>(null);
   const settingsRef = useRef<AppSettings>(DEFAULT_APP_SETTINGS);
@@ -144,19 +148,12 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
     let active = true;
     const loadSettings = async () => {
       try {
-        const [raw, status] = await Promise.all([
-          invoke<any>('load_settings').catch((error) => {
-            console.error('[SettingsContext] Failed to load settings:', error);
-            return DEFAULT_APP_SETTINGS;
-          }),
-          initializeFfmpeg(),
-        ]);
+        const discovery = initializeFfmpeg();
+        const raw = await invoke<any>('load_settings').catch((error) => {
+          console.error('[SettingsContext] Failed to load settings:', error);
+          return DEFAULT_APP_SETTINGS;
+        });
         if (!active) return;
-        const compatibility = status?.gpu ?? await checkGpuCompatibility();
-        if (!active) return;
-        const gpuAvailable = compatibility.available;
-        const rawRenderMode = raw.renderMode || DEFAULT_APP_SETTINGS.renderMode;
-        const renderMode = sanitizeRenderMode(rawRenderMode, isMacOS(), gpuAvailable);
 
         const isRandomTheme = !!(raw.randomTheme ?? raw.random_theme ?? DEFAULT_APP_SETTINGS.randomTheme);
         let activeTheme = raw.theme || DEFAULT_APP_SETTINGS.theme;
@@ -167,11 +164,12 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
 
         const normalized: AppSettings = {
           theme: activeTheme,
+          sessionTheme: activeTheme === PROCEDURAL_THEME ? generateTheme(newThemeSeed()) : undefined,
           modifiedTheme: raw.modifiedTheme ?? raw.modified_theme ?? DEFAULT_APP_SETTINGS.modifiedTheme,
           randomTheme: isRandomTheme,
           language: raw.language || DEFAULT_APP_SETTINGS.language,
-          ffmpeg_path: status?.ffmpeg_path || raw.ffmpeg_path || DEFAULT_APP_SETTINGS.ffmpeg_path,
-          ffprobe_path: status?.ffprobe_path || raw.ffprobe_path || DEFAULT_APP_SETTINGS.ffprobe_path,
+          ffmpeg_path: raw.ffmpeg_path || DEFAULT_APP_SETTINGS.ffmpeg_path,
+          ffprobe_path: raw.ffprobe_path || DEFAULT_APP_SETTINGS.ffprobe_path,
           output_suffix: raw.output_suffix ?? DEFAULT_APP_SETTINGS.output_suffix,
           use_background_image: !!raw.use_background_image,
           background_image_path: raw.background_image_path || '',
@@ -179,8 +177,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           glassBlur: raw.glassBlur ?? raw.glass_blur ?? DEFAULT_APP_SETTINGS.glassBlur,
           default_video_codec: raw.default_video_codec || DEFAULT_APP_SETTINGS.default_video_codec,
           default_audio_codec: raw.default_audio_codec || DEFAULT_APP_SETTINGS.default_audio_codec,
-          gpuAvailable,
-          renderMode,
+          gpuAvailable: !!raw.gpuAvailable,
+          renderMode: raw.renderMode || DEFAULT_APP_SETTINGS.renderMode,
           screenAnimation: (raw.screenAnimation || raw.screen_animation || DEFAULT_APP_SETTINGS.screenAnimation) as ScreenAnimationType,
           ecoMode: !!(raw.ecoMode ?? raw.eco_mode ?? DEFAULT_APP_SETTINGS.ecoMode),
           proxyMode: (raw.proxyMode || raw.proxy_mode || DEFAULT_APP_SETTINGS.proxyMode) as 'auto' | 'always' | 'disabled',
@@ -191,20 +189,40 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
             folders: raw.recentVideos?.folders ?? DEFAULT_RECENT_VIDEOS.folders,
           },
         };
-        RenderService.setGpuAvailability(gpuAvailable);
-        RenderService.setRenderMode(renderMode);
+        // Mount once the saved appearance is known, without waiting for hardware.
         settingsRef.current = normalized;
         setSettings(normalized);
+        setSettingsReady(true);
+
+        const status = await discovery;
+        if (!active) return;
+        const compatibility = status?.gpu ?? await checkGpuCompatibility();
+        if (!active) return;
+        const gpuAvailable = compatibility.available;
+        const current = settingsRef.current;
+        const renderMode = sanitizeRenderMode(current.renderMode, isMacOS(), gpuAvailable);
+        const ready = {
+          ...current, gpuAvailable, renderMode,
+          ffmpeg_path: status?.ffmpeg_path || current.ffmpeg_path,
+          ffprobe_path: status?.ffprobe_path || current.ffprobe_path,
+        };
+        RenderService.setGpuAvailability(gpuAvailable);
+        RenderService.setRenderMode(renderMode);
+        settingsRef.current = ready;
+        setSettings(ready);
         setFfmpegStatus(status && { ...status, gpu: compatibility });
         setGpuCompatibility(compatibility);
         setIsLoaded(true);
 
         if (isRandomTheme && activeTheme !== raw.theme) {
-          void persistToDisk(normalized);
+          void persistToDisk(ready);
         }
       } catch (error) {
         console.error('[SettingsContext] Failed to load settings:', error);
-        if (active) setIsLoaded(true);
+        if (active) {
+          setSettingsReady(true);
+          setIsLoaded(true);
+        }
       }
     };
 
@@ -318,7 +336,7 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
         setScreenAnimation,
       }}
     >
-      {children}
+      {settingsReady && children}
     </SettingsContext.Provider>
   );
 };

@@ -29,6 +29,8 @@ const getAnimationConfig = (type: ScreenAnimationType): AnimationConfig => {
           opacity: 1,
           clipPath: 'inset(0% 0% 0% 0% round 14px)',
           filter: 'blur(0px) contrast(100%)',
+          // Release the backdrop root once the transition finishes.
+          transitionEnd: { filter: 'none', clipPath: 'none' },
         },
         exit: {
           opacity: 0,

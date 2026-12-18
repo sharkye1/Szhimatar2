@@ -178,7 +178,6 @@
 .mode-button .vendor-badge {
     font-size: 0.6rem;
     font-weight: 500;
-    opacity: 0.7;
     padding: 1px 6px;
     background: rgba(255, 255, 255, 0.1);
     border-radius: 4px;
@@ -194,12 +193,12 @@
     border-radius: 12px 4px 4px 12px;
 }
 
-.cpu-button:hover:not(:disabled) {
+.cpu-button:hover:not(:disabled):not(.active) {
     background: linear-gradient(135deg,
             rgba(var(--cpu-primary-rgb, 99, 102, 241), 0.15),
             rgba(var(--cpu-secondary-rgb, 167, 139, 250), 0.1));
     border-color: var(--cpu-primary);
-    color: rgba(255, 255, 255, 0.9);
+    color: var(--color-text);
 }
 
 .cpu-button.active {
@@ -223,12 +222,12 @@
     border-radius: 4px 12px 12px 4px;
 }
 
-.gpu-button:hover:not(:disabled) {
+.gpu-button:hover:not(:disabled):not(.active) {
     background: linear-gradient(135deg,
             rgba(var(--gpu-primary-rgb, 118, 185, 0), 0.15),
             rgba(var(--gpu-secondary-rgb, 184, 233, 134), 0.1));
     border-color: var(--gpu-primary);
-    color: rgba(255, 255, 255, 0.9);
+    color: var(--color-text);
 }
 
 .gpu-button.active {
@@ -267,7 +266,7 @@
 .mode-button.is-apple:hover:not(:disabled):not(.active) {
     background: linear-gradient(135deg, rgba(255, 94, 58, 0.18), rgba(0, 198, 255, 0.18)) !important;
     border-color: rgba(255, 94, 58, 0.5) !important;
-    color: rgba(255, 255, 255, 0.95) !important;
+    color: var(--color-text) !important;
     box-shadow: 0 0 10px rgba(155, 81, 224, 0.35) !important;
 }
 
@@ -295,12 +294,12 @@
     height: 24px;
 }
 
-.duo-button:hover:not(:disabled) {
+.duo-button:hover:not(:disabled):not(.active) {
     background: linear-gradient(135deg,
             rgba(255, 255, 255, 0.15),
             rgba(255, 255, 255, 0.05));
     border-color: rgba(255, 255, 255, 0.4);
-    color: rgba(255, 255, 255, 0.95);
+    color: var(--color-text);
 }
 
 .duo-button.active {
@@ -444,19 +443,23 @@
     background: rgba(0, 0, 0, 0.08);
 }
 
-:root[data-theme="light"] .mode-button {
-    background: rgba(0, 0, 0, 0.03);
-    color: rgba(0, 0, 0, 0.6);
+.render-mode-selector .mode-button:not(.active) {
+    color: var(--color-text);
 }
 
-:root[data-theme="light"] .mode-button:hover:not(:disabled) {
-    color: rgba(0, 0, 0, 0.9);
+.mode-button.active .vendor-badge { background: rgba(0, 0, 0, .12); }
+
+/* Vendor gradients can cross both contrast thresholds. Keep their hues
+   visible through a consistent dark scrim behind the active labels. */
+body:not([data-glass]) .mode-button.active::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, .63);
+    pointer-events: none;
 }
 
-:root[data-theme="light"] .mode-button.active {
-    color: #fff;
-}
-
-:root[data-theme="light"] .mode-button .vendor-badge {
-    background: rgba(0, 0, 0, 0.08);
+body[data-glass] .mode-button .vendor-badge {
+    color: inherit !important;
+    background: rgba(var(--surface-rgb), .26) !important;
 }
