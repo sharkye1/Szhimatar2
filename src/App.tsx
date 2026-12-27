@@ -44,7 +44,7 @@ function AppContent() {
   const [cliFiles, setCliFiles] = useState<string[]>([]);
   const clearCliFiles = React.useCallback(() => setCliFiles([]), []);
 
-  useGlass(settings.ecoMode, screenAnimation !== 'none');
+  useGlass(settings.ecoMode, screenAnimation !== 'none', currentScreen === 'main');
 
   // Sync eco-mode class on body
   React.useLayoutEffect(() => {

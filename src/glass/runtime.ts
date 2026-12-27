@@ -1,11 +1,11 @@
 import { createFilter } from './optics';
-import { finish, type Material } from './config';
+import { svgBudget, finish, type Material } from './config';
 
 const buttons = 'button,[role="button"],[role="switch"]';
 const fields = 'select,textarea,input:not([type=hidden],[type=file],[type=range],[type=color],[type=radio],[type=checkbox]),.trim-slider-duration';
 const panels = '.gpu-fallback-notice,.ffmpeg-manager,.drag-handle-btn,.controls,.settings-header,.glass-card,.empty-state,.queue-item,.trim-control,.preview-panel,.stat-card,.recent-video-card,.technical-details-card,.stats-modal,.preset-dialog,.confirm-dialog,.preset-notification,.drag-drop-card,.download-queue-card,.trim-frame-preview';
 const sliders = 'input[type=range]:not(.preview-divider-input)';
-const selector = [buttons, fields, panels, sliders].join(',');
+const selector = [buttons, fields, sliders].join(',');
 const ns = 'http://www.w3.org/2000/svg';
 
 export function mountGlass(motion: boolean) {
@@ -15,159 +15,114 @@ export function mountGlass(motion: boolean) {
   svg.setAttribute('aria-hidden', 'true');
   svg.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none';
   body.append(svg);
-  const filters = new Map<string, { node: Element; refs: number }>();
-  const tracked = new Map<HTMLElement, string>();
-  const queue = new Set<HTMLElement>();
-  const visible = new Set<HTMLElement>();
-  let seq = 0, frame = 0, slow = 0, previous = 0;
-  let stopped = false;
+  const filters = new Map<string, Element>();
+  const events = new AbortController();
+  const options = { signal: events.signal, passive: true, capture: true };
   const paused = () => document.hidden || body.classList.contains('app-paused');
-  const release = (el: HTMLElement) => {
-    const key = tracked.get(el);
-    if (!key) return;
-    const entry = filters.get(key)!;
-    if (!--entry.refs) {
-      entry.node.remove();
-      filters.delete(key);
-    }
-    tracked.set(el, '');
-    el.style.removeProperty('--lens');
-    el.style.removeProperty('--thumb-lens');
-  };
-  function apply(el: HTMLElement) {
+  let seq = 0, timer = 0, scrolling = false;
+  let active: HTMLElement | null = null;
+  let hover: HTMLElement | null = null;
+
+  // Scrolling must not trigger map creation or filtering on newly visible rows.
+  // Retain a small LRU of detached definitions so a return visit is cheap.
+  const resize = new ResizeObserver(() => schedule());
+  function release() {
+    if (!active) return;
+    resize.unobserve(active);
+    active.style.removeProperty('--lens');
+    active.style.removeProperty('--thumb-lens');
+    active = null;
+    defs.replaceChildren();
+  }
+  function apply() {
+    if (paused() || scrolling) return;
+    const focused = document.activeElement;
+    const el = hover?.isConnected ? hover :
+      focused instanceof HTMLElement && focused.matches(selector) && focused.matches(':focus-visible')
+        ? focused : document.querySelector<HTMLElement>('.settings-header .back-button');
+    if (!el || !el.closest('.settings-window') || el.matches(':disabled')) return release();
     const thumb = el.matches(sliders);
-    const size = el.matches('.trim-range') ? 14 : 16;
-    const w = thumb ? size : el.offsetWidth, h = thumb ? size : el.offsetHeight;
-    if (el.closest('.header-group.is-hidden')) return hide(el);
-    if (w < 2 || h < 2) return;
-    const radius = thumb ? size / 2 : Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w/2, h/2);
-    const kind: Material = thumb ? 'button' : el.dataset.material as Material;
+    const w = thumb ? 16 : el.offsetWidth, h = thumb ? 16 : el.offsetHeight;
+    if (w < 2 || h < 2) return release();
+    const radius = thumb ? 8 : Math.min(parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0, w/2, h/2);
+    const kind: Material = el.matches(fields) ? 'field' : 'button';
     const key = [kind,w,h,radius].join('/');
-    if (tracked.get(el) === key) return;
-    release(el);
-    let entry = filters.get(key);
-    if (!entry) {
-      const node = createFilter(defs, 'szh-lens-' + ++seq, kind, w, h, radius);
-      entry = { node, refs: 0 };
-      filters.set(key, entry);
+    let node = filters.get(key);
+    if (active === el && node && node === defs.firstChild) return;
+    release();
+    if (!node) {
+      try {
+        node = createFilter(defs, 'szh-lens-' + ++seq, kind, w, h, radius);
+      } catch (error) {
+        console.warn('Liquid Glass unavailable', error);
+        return destroy();
+      }
+      if (filters.size >= svgBudget.cacheEntries) filters.delete(filters.keys().next().value!);
+    } else {
+      filters.delete(key);
+      defs.append(node);
     }
-    entry.refs++;
-    tracked.set(el, key);
-    el.style.setProperty(thumb ? '--thumb-lens' : '--lens', 'url(#' + entry.node.id + ')');
+    filters.set(key, node);
+    active = el;
+    resize.observe(el);
+    el.style.setProperty(thumb ? '--thumb-lens' : '--lens', 'url(#' + node.id + ')');
   }
   function schedule() {
-    if (!frame && !stopped && !paused() && queue.size) frame = requestAnimationFrame(flush);
+    if (scrolling || paused()) return;
+    clearTimeout(timer);
+    timer = window.setTimeout(apply, svgBudget.hoverMs);
   }
-  function flush(now: number) {
-    frame = 0;
-    if (paused() || stopped) return;
-    slow = previous && now - previous > 85 ? slow + 1 : 0;
-    if (slow >= 10) return destroy();
-    const start = performance.now();
-    try {
-      for (const el of queue) {
-        queue.delete(el);
-        apply(el);
-        if (performance.now() - start > 5) break;
-      }
-    } catch (error) {
-      console.warn('Liquid Glass unavailable', error);
-      return destroy();
-    }
-    previous = queue.size ? now : 0;
+  function scroll() {
+    scrolling = true;
+    hover = null;
+    clearTimeout(timer);
+    release();
+    timer = window.setTimeout(() => {
+      scrolling = false;
+      hover = document.querySelector<HTMLElement>('.settings-window :is(' + selector + '):hover');
+      apply();
+    }, svgBudget.settleMs);
+  }
+  function point(event: PointerEvent) {
+    if (scrolling) return;
+    const target = event.type === 'pointerout' ? event.relatedTarget : event.target;
+    const next = target instanceof Element ? target.closest<HTMLElement>(selector) : null;
+    if (next === hover) return;
+    hover = next;
     schedule();
   }
-  const timers = new Map<HTMLElement, number>();
-  const resize = new ResizeObserver(entries => {
-    for (const {target} of entries) {
-      const el = target as HTMLElement;
-      if (!visible.has(el) || !tracked.get(el)) continue;
-      clearTimeout(timers.get(el));
-      timers.set(el, window.setTimeout(() => {
-        timers.delete(el);
-        queue.add(el);
-        schedule();
-      }, 65));
-    }
-  });
-  function hide(el: HTMLElement) {
-    visible.delete(el);
-    queue.delete(el);
-    clearTimeout(timers.get(el));
-    timers.delete(el);
-    resize.unobserve(el);
-    release(el);
-  }
-  const intersection = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      const el = entry.target as HTMLElement;
-      if (stopped || !tracked.has(el)) continue;
-      if (!entry.isIntersecting) hide(el);
-      else {
-        visible.add(el);
-        resize.observe(el);
-        queue.add(el);
-      }
-    }
+  function focus() {
+    hover = null;
     schedule();
-  });
+  }
+
+  // Keep the semantic surface styling even while no live filter is attached.
   function scan(root: Element) {
-    const add = (el: HTMLElement) => {
-      if (tracked.has(el) || !el.isConnected) return;
-      if (!el.matches(sliders)) {
-        el.dataset.material = el.matches('.dynamic-island') ? 'island' :
-          el.matches(fields) ? 'field' : el.matches(panels) ? 'panel' : 'button';
-      }
-      tracked.set(el, '');
-      intersection.observe(el);
-    };
-    if (root instanceof HTMLElement && root.matches(selector)) add(root);
-    root.querySelectorAll<HTMLElement>(selector).forEach(add);
+    if (root instanceof HTMLElement && root.matches(panels)) root.dataset.material = 'panel';
+    root.querySelectorAll<HTMLElement>(panels).forEach(el => el.dataset.material = 'panel');
   }
-  function forget(el: HTMLElement) {
-    hide(el);
-    intersection.unobserve(el);
-    tracked.delete(el);
-    delete el.dataset.material;
-    el.style.removeProperty('--touch-x');
-    el.style.removeProperty('--touch-y');
-  }
+  const app = document.querySelector('.app-root')!;
   const mutations = new MutationObserver(records => {
-    let removed = false;
+    let added = false;
     for (const record of records) {
-      if (svg.contains(record.target)) continue;
-      if (record.type === 'attributes' && record.target instanceof HTMLElement && record.target.matches('.header-group')) {
-        record.target.querySelectorAll('button').forEach(el => {
-          intersection.unobserve(el);
-          intersection.observe(el);
-        });
+      for (const node of record.addedNodes) {
+        if (node instanceof HTMLElement) { scan(node); added = true; }
       }
-      for (const node of record.addedNodes) if (node instanceof HTMLElement) scan(node);
-      removed ||= record.removedNodes.length > 0;
     }
-    if (removed) for (const el of tracked.keys()) if (!el.isConnected) forget(el);
+    if (active && !active.isConnected) release();
+    if (added && !active) schedule();
   });
-  // The compositor keeps running after the bake queue is empty. Detect sustained
-  // stalls without polling each frame, and keep the fallback local to this mount.
-  let monitor: PerformanceObserver | undefined;
-  let stalls: number[] = [];
-  if (window.PerformanceObserver?.supportedEntryTypes?.includes('long-animation-frame')) {
-    monitor = new PerformanceObserver(list => {
-      if (paused() || stopped) return;
-      for (const entry of list.getEntries()) {
-        if (entry.duration < 95) continue;
-        stalls = stalls.filter(t => t > entry.startTime - 3000);
-        stalls.push(entry.startTime);
-        if (stalls.length >= 16) return destroy();
-      }
-    });
-    monitor.observe({type: 'long-animation-frame'});
-  }
   const visibility = new MutationObserver(schedule);
   visibility.observe(body, {attributes:true, attributeFilter:['class']});
-  document.addEventListener('visibilitychange', schedule);
-  mutations.observe(body, {childList:true, subtree:true, attributes:true, attributeFilter:['aria-hidden']});
-  scan(body);
+  mutations.observe(app, {childList:true, subtree:true});
+  scan(app);
+  document.addEventListener('pointerover', point, options);
+  document.addEventListener('pointerout', point, options);
+  document.addEventListener('focusin', focus, options);
+  document.addEventListener('focusout', schedule, options);
+  document.addEventListener('scroll', scroll, options);
+  document.addEventListener('visibilitychange', schedule, options);
+  schedule();
 
   // Sample the upstream damped spring once. The compositor plays it only on press.
   const keyframes = springFrames();
@@ -186,20 +141,17 @@ export function mountGlass(motion: boolean) {
   }
   if (motion) document.addEventListener('pointerdown', press, true);
   function destroy() {
-    if (stopped) return;
-    stopped = true;
-    monitor?.disconnect();
-    delete body.dataset.flow;
-    cancelAnimationFrame(frame);
+    events.abort();
+    clearTimeout(timer);
     mutations.disconnect();
     visibility.disconnect();
-    document.removeEventListener('visibilitychange', schedule);
+    resize.disconnect();
+    release();
+    filters.clear();
     document.removeEventListener('pointerdown', press, true);
     presses.forEach(animation => animation.cancel());
     presses.clear();
-    tracked.forEach((_, el) => forget(el));
-    resize.disconnect();
-    intersection.disconnect();
+    app.querySelectorAll<HTMLElement>('[data-material]').forEach(el => delete el.dataset.material);
     svg.remove();
   }
   return destroy;

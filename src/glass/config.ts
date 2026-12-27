@@ -31,3 +31,31 @@ export const materials = {
 };
 export type Material = keyof typeof materials;
 export const finish = { tint: '24%', neutral: '10%', panelTint: '32%', response: .32, damping: .66, press: .034 };
+
+// Only the settled target uses a live SVG backdrop in dense settings forms.
+export const svgBudget = { maxMapPixels: 8000, hoverMs: 100, settleMs: 160, cacheEntries: 8 };
+
+// Main window only. Per-element refr and thickness multiply the global values.
+export const webgl = {
+  ...defaults, maxDpr: 1.5, dispN: 5, disp: .30, refr: 1.08,
+  // Confine refraction to the rim, leaving a flat core even on small controls.
+  profile: 1, bezel: 7, thickness: 9, maxBezelFraction: .82,
+  edgeTaper: .39, edgeSharpness: .32,
+  rimW: 1.1, rimI: .62, rimFar: .5, lightRimGain: 1.85,
+  glareI: .22, glareR: 1.9, glareConv: 3.4, glareFar: .4, fresnel: .36,
+  contact: .24, shadowR: 10, sat: 1.015, bright: 1, veil: .045, adapt: 1,
+  // Blur is the texture footprint in CSS pixels. Volume controls the broad
+  // reflection, inner shading and adaptive contrast inside each control.
+  volumeLight: .115, volumeShade: .155, luminanceRadius: 18,
+  hoverGrow: .036, hoverFollowMs: 52, hoverFadeMs: 66,
+  // Sample the cropped wallpaper in CSS pixels. Limits are sRGB luma
+  // ceilings behind light text and floors behind dark text respectively.
+  photo: { cell: 6, dark: .34, light: .68, contrastWeight: .75, feather: 100, switchAt: .51 },
+  maxPixels: 2_500_000, gradientOverscan: .16, idleFlowMs: 80,
+  surfaces: {
+    island: { blur: 1.8, zoom: 1, volume: 1.08, bezel: 18, thickness: 1, refr: 1.62, rim: 1.12, veil: 1.15, tint: .025 },
+    button: { blur: 1.65, zoom: 1, volume: 1, bezel: 17, thickness: 1, refr: 1.65, rim: 1, veil: 1, tint: .035 },
+    field: { blur: 2, zoom: 1, volume: .57, bezel: 12, thickness: .95, refr: 1.36, rim: .78, veil: .8, tint: .015 },
+    panel: { blur: 0, zoom: 1, volume: 0, bezel: 15, thickness: 1, refr: 1.48, rim: .72, veil: .42, tint: .008 },
+  },
+};

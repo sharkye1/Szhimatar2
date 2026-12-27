@@ -1,6 +1,6 @@
 // Adapted from the-best-liquid-glass, MIT (see LICENSE)
 // lzq20121022-tech/the-best-liquid-glass@6ee84fc6a8c502cb475faae43d58e42e089738d5
-import { materials, type Material } from './config';
+import { svgBudget, materials, type Material } from './config';
 type Params = typeof materials.island;
 const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -89,7 +89,9 @@ function bakeMaps(w: number, h: number, r: number, P: Params) {
   }
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
-  const ctx = cv.getContext('2d');
+  // These small maps are CPU-generated and read back immediately. A GPU-backed
+  // canvas can stall the UI on each PNG export while waiting for the compositor.
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
   if (!ctx) throw new Error('Canvas 2D unavailable');
   const img = ctx.createImageData(W, H);
   for (let i = 0; i < W * H; i++) {
@@ -116,7 +118,7 @@ function svgEl(tag: string, attrs: Record<string, string | number>, parent: Elem
 }
 
 
-export function spectral(P: Params) {
+export function spectral(P: Pick<Params, 'disp' | 'dispN'>) {
   const N = P.disp <= 0.0001 ? 1 : Math.max(1, Math.min(16, Math.round(P.dispN)));
   const dw = new Float32Array(64);
   if (N <= 1) { dw.set([1, 1, 1, 0.5], 0); return { dw, N: 1 }; }
@@ -135,7 +137,7 @@ export function spectral(P: Params) {
 export function createFilter(defs: Element, id: string, material: Material, w: number, h: number, radius: number) {
   const P = materials[material];
   // Cap bake cost for large panels. Keep filter coordinates in CSS pixels.
-  const scale = Math.min(1, Math.sqrt(96000 / (w*h)));
+  const scale = Math.min(1, Math.sqrt(svgBudget.maxMapPixels / (w*h)));
   const maps = bakeMaps(w*scale, h*scale, radius*scale, {
     ...P, thickness: P.thickness*scale, bezel: P.bezel*scale, base: P.base*scale,
     glareR: P.glareR*scale, shadowR: P.shadowR*scale, rimW: Math.max(1, P.rimW*scale),

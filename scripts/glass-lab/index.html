@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Преломление · Szhimatar</title>
+<style>
+*{box-sizing:border-box}
+body{background:#0c1017;color:#eff3fa;font:15px/1.45 system-ui,sans-serif;margin:0;--accent:#66e5cc}
+main{width:min(940px,94vw);margin:clamp(18px,3.5vh,54px) auto}
+header,.row,.values,.options{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.options{flex-wrap:wrap;margin:16px 0;gap:10px}
+small{font-size:12px;text-transform:uppercase;letter-spacing:.13em;font-weight:650;color:var(--accent)}
+h1{margin:5px 0;font-size:clamp(23px,4vw,34px);line-height:1.2;letter-spacing:-.035em;font-weight:620}
+input{accent-color:var(--accent);cursor:pointer}
+input:focus-visible,button:focus-visible{outline:3px solid #ffbf53;outline-offset:4px}
+label{cursor:pointer}
+.switch{display:flex;align-items:center;gap:9px;font-weight:600}
+.switch input{appearance:none;margin:0;width:46px;height:26px;background:#475161;border-radius:14px;padding:4px}
+.switch input:checked{background:var(--accent)}
+.switch input:before{content:"";display:block;background:#101722;width:18px;height:18px;border-radius:50%}
+.switch input:checked:before{transform:translateX(20px)}
+#reset{padding:7px 12px;background:#1b2939;color:#e7f2f9;border:1px solid #44546c;border-radius:8px;cursor:pointer;font:inherit}
+#scene{position:relative;height:clamp(260px,38vh,410px);border-radius:16px;overflow:hidden;background:#091421}
+canvas{display:block;width:100%;height:100%}
+#lens{position:absolute;left:0;top:0;border:0;padding:0;background:transparent;cursor:pointer}
+body:has(#isolated:checked) #lens[aria-pressed=true]{outline:1px dashed #ffbd4c;outline-offset:2px}
+.controls{border-radius:16px;background:#151d29;margin-top:12px;padding:20px 25px}
+.row output{font-size:19px;font-weight:650;color:var(--accent);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;margin:10px 0 0;height:24px}
+.ticks{display:flex;justify-content:space-between;color:#a4b2c6;font-size:12px}
+.values{margin:18px 0 0;padding:16px 0 0;border-top:1px solid #344053}
+.values div{flex:1;color:#b7c4d5;font-size:13px}
+.values output{display:block;font-size:21px;color:white;font-variant-numeric:tabular-nums}
+#notice{font-size:14px;min-height:20px;color:#ffce7c;margin:12px 0}
+footer{color:#9baac0;font-size:13px}
+@media(max-width:540px){header{align-items:flex-start;flex-direction:column}.controls{padding:15px}.values{display:grid;grid-template-columns:1fr 1fr;gap:8px}.values output{font-size:16px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><small>Szhimatar &nbsp; / &nbsp; WebGL2</small><h1>Преломление у кромки</h1></div>
+<label class="switch"><input type="checkbox" role="switch" id="enabled" checked>Эффект</label></header>
+<div class="options">
+<label><input type="checkbox" id="motion"> Движение</label>
+<label><input type="checkbox" id="spectrum" checked> Дисперсия</label>
+<label><input type="checkbox" id="tilt" checked> Наклон сетки 15°</label>
+<label><input type="checkbox" id="isolated"> Без света и размытия</label>
+<button id="reset">Профиль приложения</button>
+</div>
+<div id="scene">
+<canvas aria-hidden="true"></canvas>
+<button id="lens" aria-pressed="true" aria-label="Включить или выключить линзу"></button>
+</div>
+<section class="controls">
+<div class="row"><label for="power">Смещение у края</label><output for="power" id="value">—</output></div>
+<input type="range" id="power" min="0" max="30" step="1" value="10">
+<div class="ticks" aria-hidden="true"><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span><span>30 px</span></div>
+<div class="values">
+<div>Пик у края<output id="peak">—</output></div>
+<div>Красный ↔ синий<output id="split">—</output></div>
+<div>В центре<output id="center">—</output></div>
+<div>За границей<output id="outside">—</output></div>
+</div>
+</section>
+<div id="notice" role="status"></div>
+<footer>Текст и сетка неподвижны. Нажмите на линзу, чтобы сравнить с исходным фоном. Показаны максимальные сдвиги в контрольной текстуре вдоль нормали к прямому участку кромки. Измерения выполняются без бликов, тонировки и размытия.</footer>
+</main>
+<!-- bundle -->
+</body>
+</html>

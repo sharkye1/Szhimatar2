@@ -1,6 +1,6 @@
 {
     "name": "szhimatar",
-    "version": "1.6.2",
+    "version": "1.7.0",
     "description": "Offline video compressor with modern UI",
     "type": "module",
     "scripts": {
@@ -9,6 +9,7 @@
         "preview": "vite preview",
         "tauri": "node scripts/run-tauri.cjs",
         "test": "vitest run",
+        "glass:lab": "node scripts/glass-lab/build.mjs",
         "bench:theme": "node scripts/benchmark-theme.mjs",
         "test:watch": "vitest",
         "sync-version": "node scripts/release-version.mjs set",

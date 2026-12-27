@@ -5,6 +5,7 @@ import { checkFfmpegStatus, type FfmpegStatus, type GpuCompatibility } from '../
 import { isMacOS } from '../utils/platform';
 import { sanitizeRenderMode } from '../services/RenderScheduler';
 import RenderService from '../services/RenderService';
+import { prepareMain } from '../glass/webgl/renderer';
 import { generateTheme, newThemeSeed } from '../utils/proceduralTheme';
 import { getRandomThemeName, PROCEDURAL_THEME } from '../utils/themeUtils';
 import { DEFAULT_RECENT_VIDEOS, type RecentVideoSettings } from '../utils/recentVideos';
@@ -190,6 +191,8 @@ export const SettingsProvider: React.FC<SettingsProviderProps> = ({ children }) 
           },
         };
         // Mount once the saved appearance is known, without waiting for hardware.
+        // Start the worker alongside the first React render, once ECO is known.
+        if (!normalized.ecoMode) prepareMain();
         settingsRef.current = normalized;
         setSettings(normalized);
         setSettingsReady(true);
