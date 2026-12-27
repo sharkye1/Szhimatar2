@@ -166,7 +166,7 @@
   width: 100%;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
+  border: 1px solid var(--color-borderStrong);
   border-radius: 6px;
   font: inherit;
   font-size: 13px;
@@ -209,7 +209,7 @@
 }
 
 .settings-window :is(button, input, select, summary, [role="button"]):focus-visible {
-  outline: 2px solid var(--color-text);
+  outline: 2px solid var(--color-focus);
   outline-offset: 3px;
 }
 
@@ -292,4 +292,41 @@
   -webkit-backdrop-filter: blur(8px);
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.setting-group .checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.theme-seed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.theme-seed input { flex: 1; font-variant-numeric: tabular-nums; }
+.theme-seed button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  border-radius: 6px;
+  color: var(--color-primary);
+  background: var(--color-accentMuted);
+}
+
+.theme-seed button[type="button"] {
+  background: var(--fill-tertiary);
+  color: var(--color-on-tertiary);
+}
+
+.theme-mode-hint { color: var(--color-textSecondary); }
+
+/* Switch each foreground with its fill, including controls below the fold. */
+.settings-sections button {
+  transition-property: transform, box-shadow, border-color, opacity;
 }

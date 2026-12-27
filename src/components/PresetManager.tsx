@@ -228,7 +228,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({
           onClick={() => setShowSaveDialog(true)}
           disabled={isLoading}
           title={t('presets.save')}
-          style={{ background: theme.colors.success, color: '#fff' }}
+          style={{ background: 'var(--fill-success)', color: 'var(--color-on-success)' }}
         >
           <Save size={15} strokeWidth={1.8} />
         </button>
@@ -240,7 +240,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({
             onClick={handleMakeDefault}
             disabled={isLoading}
             title={t('presets.makeDefault')}
-            style={{ background: theme.colors.primary, color: '#fff' }}
+            style={{ background: 'var(--fill-primary)', color: 'var(--color-on-primary)' }}
           >
             <Zap size={15} strokeWidth={1.8} />
           </button>
@@ -252,7 +252,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({
           onClick={() => setShowDeleteDialog(true)}
           disabled={!selectedPresetName || isLoading}
           title={t('presets.delete')}
-          style={{ background: theme.colors.error, color: '#fff' }}
+          style={{ background: 'var(--fill-error)', color: 'var(--color-on-error)' }}
         >
           <Trash2 size={15} strokeWidth={1.8} />
         </button>
@@ -289,7 +289,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({
               <button
                 onClick={handleSavePreset}
                 disabled={!newPresetName.trim() || isLoading}
-                style={{ background: theme.colors.success, color: '#fff' }}
+                style={{ background: 'var(--fill-success)', color: 'var(--color-on-success)' }}
               >
                 {t('presets.saveButton')}
               </button>
@@ -299,7 +299,7 @@ const PresetManager: React.FC<PresetManagerProps> = ({
                   setNewPresetName('');
                   setNewPresetDescription('');
                 }}
-                style={{ background: theme.colors.secondary, color: theme.colors.text }}
+                style={{ background: 'var(--fill-secondary)', color: 'var(--color-on-secondary)' }}
               >
                 {t('presets.cancel')}
               </button>
@@ -321,13 +321,13 @@ const PresetManager: React.FC<PresetManagerProps> = ({
               <button
                 onClick={handleDeletePreset}
                 disabled={isLoading}
-                style={{ background: theme.colors.error, color: '#fff' }}
+                style={{ background: 'var(--fill-error)', color: 'var(--color-on-error)' }}
               >
                 {t('presets.deleteButton')}
               </button>
               <button
                 onClick={() => setShowDeleteDialog(false)}
-                style={{ background: theme.colors.secondary, color: theme.colors.text }}
+                style={{ background: 'var(--fill-secondary)', color: 'var(--color-on-secondary)' }}
               >
                 {t('presets.cancel')}
               </button>
@@ -341,8 +341,8 @@ const PresetManager: React.FC<PresetManagerProps> = ({
         <div
           className="preset-notification"
           style={{
-            background: theme.colors.success,
-            color: '#fff',
+            background: 'var(--fill-success)',
+            color: 'var(--color-on-success)',
           }}
         >
           {notification}

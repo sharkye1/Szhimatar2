@@ -14,6 +14,8 @@ on:
 
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.number) || github.run_id }}
@@ -32,6 +34,7 @@ jobs:
       release: ${{ steps.version.outputs.release }}
       preview: ${{ steps.version.outputs.preview }}
       commit: ${{ steps.version.outputs.commit }}
+      preview_run: ${{ steps.preview_lookup.outputs.run }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -58,6 +61,39 @@ jobs:
             fi
           fi
           node scripts/release-version.mjs detect
+
+      - name: Record the exact source tree for PR builds
+        if: github.event_name == 'pull_request' && steps.version.outputs.preview == 'true'
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          mkdir release-source
+          node -e 'require("fs").writeFileSync("release-source/source.json", JSON.stringify({head: process.env.PR_HEAD, tree: require("child_process").execFileSync("git", ["rev-parse", "HEAD^{tree}"], {encoding:"utf8"}).trim()}))'
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: github.event_name == 'pull_request' && steps.version.outputs.preview == 'true'
+        with:
+          name: release-source
+          path: release-source/source.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Find a successful PR build for the identical release tree
+        id: preview_lookup
+        if: steps.version.outputs.release == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_COMMIT: ${{ steps.version.outputs.commit }}
+        shell: bash
+        run: |
+          run=$(node scripts/find-release-preview.mjs "$RELEASE_COMMIT")
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [[ -n "$run" ]]; then
+            echo "Reusing artifacts from PR run $run"
+          else
+            echo "No matching PR artifacts; building release normally"
+          fi
 
   windows-tests:
     needs: prepare
@@ -170,21 +206,26 @@ jobs:
 
   build:
     needs: [prepare, windows-tests, macos-tests]
-    if: needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main'
+    if: needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main' && needs.prepare.outputs.preview_run == ''
     uses: ./.github/workflows/build-windows.yml
     with:
       source_ref: ${{ needs.prepare.outputs.commit }}
 
   build-macos:
     needs: [prepare, windows-tests, macos-tests]
-    if: needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main'
+    if: needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main' && needs.prepare.outputs.preview_run == ''
     uses: ./.github/workflows/build-mac.yml
     with:
       source_ref: ${{ needs.prepare.outputs.commit }}
 
   release:
-    needs: [prepare, build, build-macos]
-    if: needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main'
+    needs: [prepare, windows-tests, macos-tests, build, build-macos]
+    if: >-
+      always() && !cancelled() && needs.prepare.result == 'success' &&
+      needs.prepare.outputs.release == 'true' && github.ref == 'refs/heads/main' &&
+      needs.windows-tests.result == 'success' && needs.macos-tests.result == 'success' &&
+      (needs.prepare.outputs.preview_run != '' ||
+       (needs.build.result == 'success' && needs.build-macos.result == 'success'))
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment: release
@@ -193,6 +234,7 @@ jobs:
       queue: max
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -205,10 +247,14 @@ jobs:
         with:
           name: windows-release
           path: release-assets
+          run-id: ${{ needs.prepare.outputs.preview_run || github.run_id }}
+          github-token: ${{ github.token }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: szhimatar-mac-build
           path: release-assets
+          run-id: ${{ needs.prepare.outputs.preview_run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Publish verified release
         env:
           GH_TOKEN: ${{ github.token }}

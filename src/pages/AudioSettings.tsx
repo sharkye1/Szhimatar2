@@ -401,7 +401,7 @@ const AudioSettings: React.FC<AudioSettingsProps> = ({ onBack, settings, setSett
       </div>
 
       <div className="settings-footer" style={{ borderColor: theme.colors.border }}>
-        <button onClick={onBack} style={{ background: theme.colors.secondary, color: '#fff' }}>
+        <button onClick={onBack} style={{ background: 'var(--fill-secondary)', color: 'var(--color-on-secondary)' }}>
           {t('buttons.close')}
         </button>
       </div>

@@ -335,6 +335,12 @@
     "ecoModeEnabled": "",
     "ecoModeDisabled": "",
     "modifiedTheme": "",
+    "randomPreset": "",
+    "procedural": "",
+    "themeSeed": "",
+    "applySeed": "",
+    "regenerate": "",
+    "autoThemeHint": "",
     "randomTheme": "",
     "randomThemeDescription": ""
   },

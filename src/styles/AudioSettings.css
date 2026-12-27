@@ -16,7 +16,7 @@
 /* Setting Hint */
 .setting-hint {
     font-size: 11px;
-    opacity: 0.7;
+    color: var(--color-textSecondary);
     margin-top: 4px;
     font-style: italic;
 }
@@ -148,7 +148,7 @@
 
 .effects-disabled-notice {
     font-size: 11px;
-    opacity: 0.6;
+    color: var(--color-textSecondary);
     font-style: italic;
 }
 

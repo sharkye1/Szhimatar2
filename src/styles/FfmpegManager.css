@@ -194,12 +194,11 @@
 }
 
 .btn-primary {
-    background: var(--color-primary);
+    background: var(--fill-primary);
     color: var(--color-on-primary, white);
 }
 
 .btn-primary:hover:not(:disabled) {
-    opacity: 0.9;
     transform: translateY(-1px);
 }
 
@@ -219,12 +218,12 @@
 }
 
 .btn-warning {
-    background: #ff9800;
-    color: white;
+    background: var(--fill-warning);
+    color: var(--color-on-warning);
 }
 
 .btn-warning:hover {
-    background: #f57c00;
+    transform: translateY(-1px);
 }
 
 .btn-browse {

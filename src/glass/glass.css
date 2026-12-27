@@ -1,0 +1,286 @@
+/* The same scene feeds the compositor and the refraction filters. */
+[data-procedural] .app-background:not(.has-image-background) {
+  background-image:
+    radial-gradient(ellipse 32% 45% at var(--flow-origin) 38%, rgba(var(--primary-rgb), .21), transparent),
+    radial-gradient(ellipse 30% 46% at 76% 75%, rgba(var(--secondary-rgb), .22), transparent),
+    var(--theme-gradient);
+  background-size: 145% 145%;
+  background-position: 15% 30%;
+}
+[data-procedural] body[data-flow] .app-background:not(.has-image-background) {
+  /* Rasterize the gradients once. Only the compositor moves this layer. */
+  animation: glass-flow var(--flow-time) ease-in-out infinite alternate;
+}
+@keyframes glass-flow {
+  from { transform: translate3d(4%, -5%, 0) scale(1.18); }
+  50% { transform: translate3d(-6%, -2%, 0) scale(1.18); }
+  to { transform: translate3d(1%, 6%, 0) scale(1.18); }
+}
+
+body[data-glass] .header {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-color: transparent !important;
+}
+body[data-glass] .header-nav-btn { border-radius: 21px; }
+@media (max-width: 930px) {
+  body[data-glass] .header-nav-btn { padding-inline: 9px; font-size: 13px; }
+  body[data-glass] .header-group { gap: 6px; }
+  body[data-glass] .header .dynamic-island { width: 150px; padding-inline: 8px; }
+}
+body[data-glass] .header-group.is-hidden { visibility: hidden; }
+body[data-flow] .header-group.is-hidden { transition: transform .36s, opacity .28s, visibility 0s .36s; }
+body[data-glass] .header-group.is-hidden button { backdrop-filter: none !important; }
+body[data-glass] :is(.empty-state,.queue-list).shake-error { outline: 2px solid var(--color-error); }
+body[data-glass] :is(.empty-state,.queue-list).drop-success { outline: 2px solid var(--color-success); }
+body[data-glass] .empty-state.drag-over { outline: 2px dashed var(--color-primary); }
+body[data-glass] .dynamic-island--collapsed { width: 164px; height: 38px; }
+body[data-glass] .dynamic-island--expanded { width: 192px; height: 42px; }
+body .dynamic-island--expanded .dynamic-island-icon { rotate: 180deg; }
+body[data-glass] .dynamic-island-title { color: inherit; }
+body[data-flow] .dynamic-island-icon { transition: rotate .34s; }
+body[data-flow] :is(.header, .header-group, .dynamic-island) {
+  transition-duration: .42s;
+  transition-timing-function: cubic-bezier(.2,.8,.25,1.14);
+}
+body[data-flow] .header-group--left.is-hidden { transform: translate(60%,32px) scale(.5); }
+body[data-flow] .header-group--right.is-hidden { transform: translate(-60%,32px) scale(.5); }
+body[data-glass]:not([data-flow]) :is(.header, .header-group, .dynamic-island, .content) { transition: none; }
+
+/* Reset inherited maps at each surface, including during lazy loading. */
+:root body[data-glass] :is([data-material], button, select, textarea, :where(
+    input:not([type=hidden],[type=file],[type=range],[type=color],[type=radio],[type=checkbox]))) {
+  --lens: initial;
+  --ink: var(--color-text);
+  --pigment: var(--fill-primary);
+  --density: var(--glass-tint);
+  --glint: transparent;
+  background: radial-gradient(95px circle at var(--touch-x,50%) var(--touch-y,50%), var(--glint), transparent),
+    linear-gradient(155deg, rgba(255,255,255,.14), transparent 50%),
+    color-mix(in srgb, var(--pigment) var(--density), transparent) !important;
+  color: var(--ink) !important;
+  border-color: color-mix(in srgb, var(--pigment) 49%, var(--color-border)) !important;
+  box-shadow: inset 0 1px 1px #ffffff61, inset 0 -1px 1px #0002, 0 3px 9px #00000014 !important;
+  -webkit-backdrop-filter: var(--lens, none) !important;
+  backdrop-filter: var(--lens, none) !important;
+}
+:root body[data-glass] :is(input,textarea,select,[data-material=field],[data-material=panel]) {
+  --pigment: var(--color-surface);
+  --density: var(--panel-tint);
+}
+:root body[data-glass] :is(.stats-modal,.preset-dialog,.confirm-dialog,.preset-notification,.drag-drop-card) {
+  --density: 86%;
+}
+:root body[data-glass] :is(.settings-section,.action-bar-format-wrap,.render-mode-selector,.queue-list) {
+  background: rgba(var(--surface-rgb),.24) !important;
+}
+:root body[data-glass] :is(button.active,button[aria-checked=true],button[aria-pressed=true],input:checked) {
+  --density: 48%;
+  --pigment: var(--fill-active);
+  outline: 1px solid var(--color-active);
+}
+:root body[data-glass] button[style*="--fill-tertiary"] { --pigment: var(--fill-tertiary); }
+:root body[data-glass] button.cpu-button.active { --pigment: var(--cpu-primary); }
+:root body[data-glass] button.gpu-button.active { --pigment: var(--gpu-primary); }
+:root body[data-glass] button:is([style*="--fill-secondary"],.header-group--right button) { --pigment: var(--fill-secondary); }
+:root body[data-glass] button:is([data-tone=success],[style*="--fill-success"],[style*="--fill-start"],.action-bar-btn--success) {
+  --pigment: var(--fill-success);
+  --ink: var(--color-success);
+}
+:root body[data-glass] button:is([data-tone=warning],[style*="--fill-warning"]) { --pigment: var(--fill-warning); --ink: var(--color-warning); }
+:root body[data-glass] button:is([data-tone=error],[style*="--fill-error"],.ctrl-stop) { --pigment: var(--fill-error); --ink: var(--color-error); }
+:root[data-clear-glass] body[data-glass] :is(button,select,textarea,input,[data-material]) {
+  --pigment: #fff !important;
+  --density: var(--neutral-tint) !important;
+}
+:root[data-clear-glass] body[data-glass] :is(.stats-modal,.preset-dialog,.confirm-dialog,.preset-notification,.drag-drop-card) {
+  --pigment: var(--color-surface) !important;
+  --density: 84% !important;
+}
+:root body[data-glass] .preset-notification {
+  --ink: var(--color-success);
+}
+:root body[data-glass] button:enabled:hover { --glint: #ffffff29; }
+:root body[data-flow] button:enabled:active { --glint: #ffffff77; }
+:root body[data-glass] :is(button,select,input,textarea):disabled {
+  --ink: var(--color-textSecondary);
+  opacity: .58;
+  cursor: not-allowed;
+}
+:root body[data-glass] :is(button,select,input,textarea):focus-visible {
+  outline: 2px solid var(--color-focus) !important;
+  outline-offset: 2px;
+}
+body[data-glass] [role=switch] > span {
+  box-shadow: inset 1px 1px 2px #fff8, inset -1px -1px 2px #0003, 0 2px 6px #0003;
+}
+body[data-glass] :is(input[type=checkbox],input[type=range]) { accent-color: var(--color-primary); }
+body[data-glass] input[type=range]:not(.preview-divider-input,.trim-range,.preview-slider) {
+  appearance: none;
+  background: transparent;
+  border: none;
+}
+body[data-glass] input[type=range]:not(.preview-divider-input,.trim-range,.preview-slider)::-webkit-slider-runnable-track {
+  height: 6px;
+  background: color-mix(in srgb, var(--color-primary) 38%, transparent);
+  border-radius: 6px;
+}
+body[data-glass] input[type=range]:not(.preview-divider-input,.trim-range,.preview-slider)::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+  border-radius: 50%;
+}
+body[data-glass] input[type=range]:not(.preview-divider-input)::-webkit-slider-thumb {
+  box-shadow: inset 0 1px 2px #fffa, 0 1px 4px #0004;
+  border: 1px solid var(--color-primary);
+  background: color-mix(in srgb, var(--fill-primary) 55%, transparent);
+  backdrop-filter: var(--thumb-lens, none);
+}
+@supports (appearance: base-select) {
+  body[data-glass] select, body[data-glass] select::picker(select) { appearance: base-select !important; }
+  body[data-glass] select { white-space: nowrap; text-overflow: ellipsis; align-items: center; }
+  body[data-glass] select.preset-compact-select { padding-inline: 8px; }
+  body[data-glass] select.action-bar-format-select { padding-inline: 7px 22px; }
+  body[data-glass] .action-bar-format-select::picker-icon { display: none; }
+  body[data-glass] select::picker(select) {
+    max-height: min(50vh, 360px);
+    overflow: auto;
+    border-radius: 14px;
+    padding: 5px;
+    border: 1px solid var(--color-borderStrong);
+    background: rgba(var(--surface-rgb),.87);
+    color: var(--color-text);
+    backdrop-filter: blur(14px) saturate(1.3);
+    box-shadow: 0 8px 26px #0003, inset 0 1px #fff5;
+  }
+  body[data-flow] select::picker(select) { animation: glass-open .18s ease-out; }
+  body[data-glass] select option {
+    padding: 7px 10px;
+    border-radius: 9px;
+    background: transparent !important;
+    color: inherit !important;
+  }
+  body[data-glass] select option:is(:hover,:focus,:checked) { background: rgba(var(--primary-rgb),.22) !important; }
+  body[data-glass] select option:disabled { opacity: .5; }
+}
+@keyframes glass-open { from { opacity: 0; translate: 0 -4px; } }
+
+:root body.eco-mode *, :root body.eco-mode *::before, :root body.eco-mode *::after {
+  animation: none !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+}
+:root body.eco-mode .app-background.has-image-background {
+  filter: brightness(var(--bg-image-brightness, 100%)) !important;
+}
+
+/* Legacy page styles also set backdrop-filter on wrappers, sliders and
+   checkboxes. Keep the lens local to its own target, never its descendants. */
+:root body[data-glass]:not([data-main-gl]) .app-root * {
+  --lens: initial;
+  -webkit-backdrop-filter: var(--lens, none) !important;
+  backdrop-filter: var(--lens, none) !important;
+}
+body[data-glass] :is(.cursor-glow,.cursor-aura) { mix-blend-mode: normal; }
+:root body[data-glass] .settings-window :is(button, input, select, textarea) {
+  transition-property: color, border-color, background-color, opacity, transform;
+}
+:root body[data-main-gl] .main-window button[data-material]:hover { transform: none; }
+
+/* The main window has one opaque scene behind the React controls. Even while
+   loading or after context loss, do not reactivate the SVG/backdrop pipeline. */
+.main-gl-scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  visibility: hidden;
+}
+/* Keep controls usable during startup without rasterizing another set of
+   gradient, shadow and glint layers underneath the first WebGL frame. */
+:root body[data-main-gl]:not([data-gl-ready]) .main-window [data-material] {
+  background: color-mix(in srgb, var(--color-text) 5%, transparent) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+body[data-gl-ready] .main-gl-scene { visibility: visible; }
+body[data-gl-ready] .app-background { display: none; }
+body[data-main-gl] .app-background.has-image-background ~ .app-root { background: transparent; }
+:root body[data-main-gl] .app-background { animation: none !important; }
+:root body[data-main-gl][data-glass] .app-root *,
+:root body[data-main-gl][data-glass] .app-root *::before,
+:root body[data-main-gl][data-glass] .app-root *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:root body[data-main-gl] select::picker(select) { backdrop-filter: none; }
+:root body[data-main-gl] input[type=range]::-webkit-slider-thumb { backdrop-filter: none !important; }
+:root body[data-main-gl][data-gl-ready] .main-window [data-material] {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  transition-property: color, opacity, transform, width, height, padding;
+}
+:root body[data-main-gl][data-gl-ready]:not([data-flow]) .main-window button[data-material]:enabled:hover {
+  background: color-mix(in srgb, var(--color-text) 4%, transparent) !important;
+}
+:root body[data-main-gl][data-gl-ready] .main-window button[data-material]::before { display:none; }
+/* While an image decodes, keep a local fallback behind controls only. */
+:root body[data-main-gl]:not([data-gl-ready]) .has-image-background ~ .app-root .main-window [data-material] {
+  background: rgba(var(--theme-bg-rgb), .65) !important;
+}
+:root body[data-main-gl]:not([data-gl-ready]) .has-image-background ~ .app-root .main-window .empty-state[data-material] {
+  background: radial-gradient(ellipse 240px 190px, rgba(var(--theme-bg-rgb), .8) 30%, transparent) !important;
+}
+/* Switch only the foreground on lenses over a conflicting photo patch.
+   Nested controls make their own choice, independent of the parent panel. */
+body[data-main-gl] :is([data-photo-ink=dark],.action-bar-format-wrap:has(select[data-photo-ink=dark])) { --photo-ink: #10161e; }
+body[data-main-gl] :is([data-photo-ink=light],.action-bar-format-wrap:has(select[data-photo-ink=light])) { --photo-ink: #f8fbff; }
+:root body[data-main-gl][data-gl-ready] .main-window [data-material][data-photo-ink],
+body[data-main-gl] .empty-state[data-photo-ink] > :is(.empty-state-icon,.empty-state-title,.empty-state-subtitle,.empty-state-divider),
+body[data-main-gl] input[data-photo-ink]::placeholder,
+body[data-main-gl] .action-bar-format-wrap:has(select[data-photo-ink]) .action-bar-format-caret {
+  color: var(--photo-ink) !important;
+}
+body[data-main-gl] .empty-state[data-photo-ink] .empty-state-line {
+  background: color-mix(in srgb, var(--photo-ink) 35%, transparent) !important;
+}
+/* Keep the source-folder toggle identifiable without a permanent outline. */
+:root body[data-main-gl] .main-window .action-bar-btn--icon[aria-pressed=true] {
+  position: relative;
+  --ink: var(--color-active);
+}
+:root body[data-main-gl] .main-window .action-bar-btn--icon[aria-pressed=true]:not(:focus-visible) {
+  outline: none;
+}
+:root body[data-main-gl] .main-window .action-bar-btn--icon[aria-pressed=true]::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: calc(50% - 4px);
+  width: 8px;
+  height: 2px;
+  border-radius: 1px;
+  background: currentColor;
+}
+:root body[data-main-gl] .main-window .header {
+  padding-block: 0;
+  border: none;
+  min-height: 0;
+}
+:root body[data-main-gl] .header-row { height: 64px; align-self: flex-start; }
+:root body[data-main-gl] .header-group--center { top: 32px; transition: none; }
+/* Rosea uses the middle column of a grid instead of absolute centering. */
+:root[data-rosea] body[data-main-gl] .header:not(.header--collapsed) .header-group--center { top: auto; }
+:root body[data-main-gl][data-flow] .header-group--left.is-hidden { transform: translateX(60%) scale(.65); }
+:root body[data-main-gl][data-flow] .header-group--right.is-hidden { transform: translateX(-60%) scale(.65); }
+:root body[data-main-gl] .dynamic-island:is(:hover,:active) { transform: none; }
+:root body[data-main-gl] .main-window .action-bar-format-wrap { background: transparent !important; }
+:root body[data-main-gl] .header--collapsed .header-row { pointer-events: none; }
+:root body[data-main-gl] .header--collapsed .dynamic-island { pointer-events: auto; }

@@ -148,7 +148,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
               borderRadius: '4px',
               fontSize: '0.75rem',
               fontWeight: 'bold',
-              background: `${statusDisplay.color}20`,
+              background: `${statusDisplay.color}15`,
               color: statusDisplay.color,
               whiteSpace: 'nowrap',
               flexShrink: 0,
@@ -179,8 +179,8 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
           {/* Format badge (e.g. MP4, MP3) */}
           <span className="queue-detail-badge"
             style={{
-              background: item.status === 'completed' ? theme.colors.success : theme.colors.primary,
-              color: '#fff',
+              background: item.status === 'completed' ? 'var(--fill-success)' : 'var(--fill-primary)',
+              color: item.status === 'completed' ? 'var(--color-on-success)' : 'var(--color-on-primary)',
               padding: '2px 6px',
               borderRadius: '4px',
               fontSize: '0.7rem',
@@ -232,7 +232,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
 
           {/* Stop button while downloading */}
           {item.status === 'downloading' && onStopJob && (
-            <button
+            <button data-tone="warning"
               onClick={() => onStopJob(item.id)}
               style={{
                 display: 'flex',
@@ -250,7 +250,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
                 transition: 'all 0.15s ease',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = `${theme.colors.warning}30`;
+                e.currentTarget.style.background = `${theme.colors.warning}19`;
                 e.currentTarget.style.borderColor = theme.colors.warning;
               }}
               onMouseLeave={(e) => {
@@ -266,7 +266,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
           {/* Show in Explorer button for completed downloads */}
           {item.status === 'completed' && (item.filePath || item.savePath) && (
             <>
-            <button
+            <button data-tone="success"
               onClick={() => onShowInExplorer(item.filePath || item.savePath)}
               style={{
                 display: 'flex',
@@ -284,7 +284,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
                 transition: 'all 0.15s ease',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = `${theme.colors.success}30`;
+                e.currentTarget.style.background = `${theme.colors.success}19`;
                 e.currentTarget.style.borderColor = theme.colors.success;
               }}
               onMouseLeave={(e) => {
@@ -295,7 +295,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
             >
               <Folder size={14} strokeWidth={1.5} /> {t('queue.show')}
             </button>
-            <button
+            <button data-tone="success"
               onClick={handleCopyFile}
               disabled={copied}
               style={{
@@ -304,7 +304,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
                 gap: '4px',
                 padding: '4px 8px',
                 height: '28px',
-                background: copied ? `${theme.colors.success}30` : `${theme.colors.success}15`,
+                background: copied ? `${theme.colors.success}19` : `${theme.colors.success}15`,
                 border: copied ? `1px solid ${theme.colors.success}` : `1px solid ${theme.colors.success}40`,
                 borderRadius: '6px',
                 color: theme.colors.success,
@@ -315,7 +315,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
               }}
               onMouseEnter={(e) => {
                 if (copied) return;
-                e.currentTarget.style.background = `${theme.colors.success}30`;
+                e.currentTarget.style.background = `${theme.colors.success}19`;
                 e.currentTarget.style.borderColor = theme.colors.success;
               }}
               onMouseLeave={(e) => {
@@ -350,7 +350,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
                 transition: 'all 0.15s ease',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = `${theme.colors.primary}30`;
+                e.currentTarget.style.background = `${theme.colors.primary}19`;
                 e.currentTarget.style.borderColor = theme.colors.primary;
               }}
               onMouseLeave={(e) => {
@@ -369,7 +369,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
             item.status === 'completed' ||
             item.status === 'error' ||
             item.status === 'stopped') && (
-            <button
+            <button data-tone="error"
               onClick={() => onRemoveJob(item.id)}
               style={{
                 display: 'flex',
@@ -387,7 +387,7 @@ export const DownloadJobItem: React.FC<DownloadJobItemProps> = React.memo(({
                 transition: 'all 0.15s ease',
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.background = `${theme.colors.error}30`;
+                e.currentTarget.style.background = `${theme.colors.error}19`;
                 e.currentTarget.style.borderColor = theme.colors.error;
               }}
               onMouseLeave={(e) => {

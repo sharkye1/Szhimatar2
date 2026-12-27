@@ -5,6 +5,8 @@
 # --- Node/React (Vite) ---
 node_modules/
 dist/
+/theme-images/
+/theme-images-mono/
 coverage/
 .eslintcache
 *.tsbuildinfo

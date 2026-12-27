@@ -13,7 +13,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import { invoke } from '@tauri-apps/api/tauri';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLanguage } from '../contexts/LanguageContext';
-import { useTheme } from '../contexts/ThemeContext';
+
 import { isMacOS } from '../utils/platform';
 import DuoEasterEggOverlay from './DuoEasterEggOverlay';
 import './RenderModeSelector.css';
@@ -114,7 +114,7 @@ const RenderModeSelector: React.FC<RenderModeSelectorProps> = ({
   isRendering = false,
 }) => {
   const { t, isEmp } = useLanguage();
-  const { theme, modifiedTheme } = useTheme();
+
   const isMac = isMacOS();
 
   const [hardwareInfo, setHardwareInfo] = useState<HardwareInfo>({
@@ -153,28 +153,14 @@ const RenderModeSelector: React.FC<RenderModeSelectorProps> = ({
 
   // Get gradient configs based on hardware
   const cpuGradient = useMemo(() => {
-    if (modifiedTheme) {
-      return {
-        primary: theme.colors.primary,
-        secondary: theme.colors.secondary,
-        glow: `rgba(var(--primary-rgb), 0.6)`,
-      };
-    }
     const vendorKey = (hardwareInfo.cpu_vendor || '').toLowerCase();
     return CPU_GRADIENTS[vendorKey] || CPU_GRADIENTS.unknown;
-  }, [hardwareInfo.cpu_vendor, modifiedTheme, theme.colors]);
+  }, [hardwareInfo.cpu_vendor]);
 
   const gpuGradient = useMemo(() => {
-    if (modifiedTheme) {
-      return {
-        primary: theme.colors.primary,
-        secondary: theme.colors.secondary,
-        glow: `rgba(var(--primary-rgb), 0.6)`,
-      };
-    }
     const vendorKey = (hardwareInfo.gpu_vendor || '').toLowerCase();
     return GPU_GRADIENTS[vendorKey] || GPU_GRADIENTS.unknown;
-  }, [hardwareInfo.gpu_vendor, modifiedTheme, theme.colors]);
+  }, [hardwareInfo.gpu_vendor]);
 
   // State calculations (DUO is disallowed on macOS)
   const isDuoActive = !isMac && mode === 'duo';
@@ -362,8 +348,6 @@ const RenderModeSelector: React.FC<RenderModeSelectorProps> = ({
         onMouseEnter={() => setIsHovered('cpu')}
         onMouseLeave={() => setIsHovered(null)}
         title={cpuTooltip}
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
       >
         <div className="button-content">
           <div className="button-icon">
@@ -386,8 +370,6 @@ const RenderModeSelector: React.FC<RenderModeSelectorProps> = ({
           onMouseLeave={() => setIsHovered(null)}
           disabled={duoDisabled}
           title={isEmp ? '' : (duoDisabled ? (t('renderMode.duoDisabledTooltip') || 'GPU not available') : (t('renderMode.duoTooltip') || 'Parallel CPU + GPU rendering'))}
-          whileHover={!duoDisabled ? { scale: 1.05 } : {}}
-          whileTap={!duoDisabled ? { scale: 0.95 } : {}}
         >
           <div className="button-content">
             {isDuoActive && <div className="energy-core" />}
@@ -409,8 +391,6 @@ const RenderModeSelector: React.FC<RenderModeSelectorProps> = ({
         onMouseLeave={() => setIsHovered(null)}
         disabled={!gpuAvailable}
         title={gpuTooltip}
-        whileHover={gpuAvailable ? { scale: 1.02 } : {}}
-        whileTap={gpuAvailable ? { scale: 0.98 } : {}}
       >
         <div className="button-content">
           <div className="button-icon">

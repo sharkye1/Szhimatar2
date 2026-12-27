@@ -8,11 +8,11 @@ import { FfmpegManager } from '../components/FfmpegManager';
 import { VideoGuide } from '../components/VideoGuide';
 import { APP_VERSION } from '../version';
 import { UpdateService, UpdateState } from '../services/UpdateService';
-import { AlertTriangle, FolderOpen, Plus, Minus } from 'lucide-react';
+import { AlertTriangle, FolderOpen, Plus, Minus, Shuffle, Check } from 'lucide-react';
 import { NetworkProxySettings } from '../components/NetworkProxySettings';
 import { RecentVideoSettings } from '../components/RecentVideoSettings';
 import { isMacOS } from '../utils/platform';
-import { ROSEA_THEME_NAME } from '../utils/themeUtils';
+import { PROCEDURAL_THEME, ROSEA_THEME_NAME } from '../utils/themeUtils';
 import '../styles/SettingsWindow.css';
 
 interface GeneralSettingsProps {
@@ -22,7 +22,7 @@ interface GeneralSettingsProps {
 
 const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = false }) => {
   const { t, isEmp } = useLanguage();
-  const { theme, setTheme, setRandomTheme } = useTheme();
+  const { theme, setTheme, setRandomTheme, regenerate } = useTheme();
   const { settings, isLoaded, updateSettings, flushSettings } = useSettings();
   const isMac = isMacOS();
 
@@ -189,9 +189,11 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
             <label htmlFor="app-theme">{t('settings.theme')}</label>
             <select
               id="app-theme"
-              value={settings.theme}
-              onChange={(e) => setTheme(e.target.value)}
+              value={settings.randomTheme ? 'random' : settings.theme}
+              onChange={e => e.target.value === 'random' ? setRandomTheme(true) : setTheme(e.target.value)}
             >
+              <option value="random">{t('settings.randomPreset')}</option>
+              <option value={PROCEDURAL_THEME}>{t('settings.procedural')}</option>
               <option value="light">{t('settings.themeNames.light')}</option>
               <option value="dark-red">{t('settings.themeNames.darkRed')}</option>
               <option value="blue-ocean">{t('settings.themeNames.blueOcean')}</option>
@@ -213,56 +215,32 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
               <option value="warm-amber">{t('settings.themeNames.warmAmber')}</option>
               <option value={ROSEA_THEME_NAME}>Rosea</option>
             </select>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '14px',
-                marginTop: '4px',
-                flexWrap: 'wrap',
-              }}
-            >
-              <label
-                className="checkbox-label"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  fontSize: '13px',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={settings.modifiedTheme}
-                  onChange={(e) => updateSettings({ modifiedTheme: e.target.checked }, true)}
-                />
-                {t('settings.modifiedTheme')}
-              </label>
-
-              <label
-                className="checkbox-label"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  fontSize: '13px',
-                  whiteSpace: 'nowrap',
-                }}
-                title={t('settings.randomThemeDescription')}
-              >
-                <input
-                  type="checkbox"
-                  checked={settings.randomTheme}
-                  onChange={(e) => setRandomTheme(e.target.checked)}
-                />
-                {t('settings.randomTheme')}
-              </label>
-            </div>
+            {settings.sessionTheme && (
+              <form className="theme-seed" key={settings.sessionTheme.seed} onSubmit={event => {
+                event.preventDefault();
+                const field = event.currentTarget.elements.namedItem('seed') as HTMLInputElement;
+                regenerate(field.valueAsNumber);
+              }}>
+                <label htmlFor="theme-seed">{t('settings.themeSeed')}</label>
+                <input id="theme-seed" name="seed" type="number" min={0} max={4294967295}
+                  required defaultValue={settings.sessionTheme.seed} />
+                <button type="submit" title={t('settings.applySeed')} aria-label={t('settings.applySeed')}>
+                  <Check size={16} />
+                </button>
+                <button type="button" onClick={() => regenerate()} title={t('settings.regenerate')}
+                  aria-label={t('settings.regenerate')}>
+                  <Shuffle size={16} />
+                </button>
+              </form>
+            )}
+            {(settings.sessionTheme || settings.randomTheme) && (
+              <small className="theme-mode-hint">{t('settings.autoThemeHint')}</small>
+            )}
+            <label className="checkbox-label">
+              <input type="checkbox" checked={settings.modifiedTheme}
+                onChange={e => updateSettings({ modifiedTheme: e.target.checked }, true)} />
+              {t('settings.modifiedTheme')}
+            </label>
           </div>
 
           <div className="setting-group">
@@ -321,8 +299,8 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   width: 56,
                   height: 30,
                   borderRadius: 30,
-                  border: `1px solid ${settings.ecoMode ? theme.colors.primary : theme.colors.border}`,
-                  background: settings.ecoMode ? `${theme.colors.primary}CC` : 'rgba(var(--theme-bg-rgb), 0.3)',
+                  border: `1px solid ${settings.ecoMode ? theme.colors.primary : theme.colors.borderStrong}`,
+                  background: settings.ecoMode ? theme.colors.primary : 'rgba(var(--theme-bg-rgb), 0.3)',
                   position: 'relative',
                   transition: 'all 0.22s ease',
                   padding: 0,
@@ -339,7 +317,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                     width: 22,
                     height: 22,
                     borderRadius: '50%',
-                    background: '#fff',
+                    background: settings.ecoMode ? theme.colors.background : theme.colors.borderStrong,
                     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.35)',
                     transition: 'left 0.22s ease',
                   }}
@@ -369,8 +347,8 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   width: 56,
                   height: 30,
                   borderRadius: 30,
-                  border: `1px solid ${settings.use_background_image ? theme.colors.primary : theme.colors.border}`,
-                  background: settings.use_background_image ? `${theme.colors.primary}CC` : 'rgba(var(--theme-bg-rgb), 0.3)',
+                  border: `1px solid ${settings.use_background_image ? theme.colors.primary : theme.colors.borderStrong}`,
+                  background: settings.use_background_image ? theme.colors.primary : 'rgba(var(--theme-bg-rgb), 0.3)',
                   position: 'relative',
                   transition: 'all 0.22s ease',
                   padding: 0,
@@ -386,7 +364,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                     width: 22,
                     height: 22,
                     borderRadius: '50%',
-                    background: '#fff',
+                    background: settings.use_background_image ? theme.colors.background : theme.colors.borderStrong,
                     boxShadow: '0 2px 8px rgba(0, 0, 0, 0.35)',
                     transition: 'left 0.22s ease',
                   }}
@@ -429,12 +407,11 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                 }}
                 disabled={!settings.use_background_image}
                 style={{
-                  background: theme.colors.primary,
-                  color: 'var(--color-on-primary)',
+                  background: settings.use_background_image ? 'var(--fill-primary)' : theme.colors.surfaceRaised,
+                  color: settings.use_background_image ? 'var(--color-on-primary)' : theme.colors.textSecondary,
                   padding: '8px 12px',
                   border: 'none',
                   borderRadius: 4,
-                  opacity: settings.use_background_image ? 1 : 0.5,
                   cursor: settings.use_background_image ? 'pointer' : 'not-allowed',
                 }}
               >
@@ -448,7 +425,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
         <section
           className="setting-details"
           style={{
-            opacity: settings.use_background_image ? 1 : 0.5,
+            filter: settings.use_background_image ? undefined : 'grayscale(1)',
             pointerEvents: settings.use_background_image ? 'auto' : 'none',
           }}
         >
@@ -459,7 +436,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                 {t('settings.glassOpacity')}{isEmp ? '' : ` (${settings.glassOpacity}%)`}
               </label>
               <div className="slider-with-label">
-                <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '0%'}</span>
+                <span style={{ fontSize: 12, color: theme.colors.textSecondary }}>{isEmp ? '' : '0%'}</span>
                 <input
                   id="settings-image-opacity"
                   type="range"
@@ -470,7 +447,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   onChange={(e) => updateSettings({ glassOpacity: Number(e.target.value) })}
                   style={{ accentColor: theme.colors.primary }}
                 />
-                <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '100%'}</span>
+                <span style={{ fontSize: 12, color: theme.colors.textSecondary }}>{isEmp ? '' : '100%'}</span>
               </div>
             </div>
 
@@ -479,7 +456,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                 {t('settings.glassBlur')}{isEmp ? '' : ` (${settings.glassBlur}px)`}
               </label>
               <div className="slider-with-label">
-                <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '0px'}</span>
+                <span style={{ fontSize: 12, color: theme.colors.textSecondary }}>{isEmp ? '' : '0px'}</span>
                 <input
                   id="settings-image-blur"
                   type="range"
@@ -490,7 +467,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   onChange={(e) => updateSettings({ glassBlur: Number(e.target.value) })}
                   style={{ accentColor: theme.colors.primary }}
                 />
-                <span style={{ fontSize: 12, opacity: 0.7 }}>{isEmp ? '' : '40px'}</span>
+                <span style={{ fontSize: 12, color: theme.colors.textSecondary }}>{isEmp ? '' : '40px'}</span>
               </div>
             </div>
           </div>
@@ -568,7 +545,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                 onClick={contextMenuStatus.enabled ? handleRemoveContextMenu : handleAddContextMenu}
                 disabled={contextMenuStatus.loading}
                 style={{
-                  background: contextMenuStatus.enabled ? theme.colors.error : theme.colors.primary,
+                  background: contextMenuStatus.enabled ? 'var(--fill-error)' : 'var(--fill-primary)',
                   color: contextMenuStatus.enabled ? 'var(--color-on-error)' : 'var(--color-on-primary)',
                   padding: '10px 14px',
                   border: 'none',
@@ -613,7 +590,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
             <button
               onClick={handleShowLogsWarning}
               style={{
-                background: theme.colors.primary,
+                background: 'var(--fill-primary)',
                 color: 'var(--color-on-primary)',
                 padding: '10px 14px',
                 border: 'none',
@@ -688,7 +665,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   <button
                     onClick={handleInstallUpdate}
                     style={{
-                      background: theme.colors.primary,
+                      background: 'var(--fill-primary)',
                       color: 'var(--color-on-primary)',
                       border: 'none',
                       borderRadius: 4,
@@ -762,7 +739,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                       style={{
                         height: '100%',
                         width: `${updateState.progress.percent}%`,
-                        background: theme.colors.primary,
+                        background: 'var(--fill-primary)',
                         transition: 'width 0.3s ease',
                       }}
                     />
@@ -791,7 +768,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   <button
                     onClick={() => setShowRestartPrompt(true)}
                     style={{
-                      background: theme.colors.success,
+                      background: 'var(--fill-success)',
                       color: 'var(--color-on-success)',
                       border: 'none',
                       borderRadius: 4,
@@ -924,7 +901,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   disabled={warningTimer > 0}
                   style={{
                     flex: 1,
-                    background: warningTimer > 0 ? theme.colors.border : theme.colors.primary,
+                    background: warningTimer > 0 ? theme.colors.border : 'var(--fill-primary)',
                     color: warningTimer > 0 ? 'var(--color-on-border)' : 'var(--color-on-primary)',
                     padding: '12px',
                     border: 'none',
@@ -941,7 +918,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   onClick={() => setShowLogsWarning(false)}
                   style={{
                     flex: 1,
-                    background: theme.colors.secondary,
+                    background: 'var(--fill-secondary)',
                     color: 'var(--color-on-secondary)',
                     padding: '12px',
                     border: 'none',
@@ -995,7 +972,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   onClick={handleRestartApp}
                   style={{
                     flex: 1,
-                    background: theme.colors.success,
+                    background: 'var(--fill-success)',
                     color: 'var(--color-on-success)',
                     padding: '12px',
                     border: 'none',
@@ -1010,7 +987,7 @@ const GeneralSettings: React.FC<GeneralSettingsProps> = ({ onBack, focusGpu = fa
                   onClick={() => setShowRestartPrompt(false)}
                   style={{
                     flex: 1,
-                    background: theme.colors.secondary,
+                    background: 'var(--fill-secondary)',
                     color: 'var(--color-on-secondary)',
                     padding: '12px',
                     border: 'none',

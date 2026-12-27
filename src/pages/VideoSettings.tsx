@@ -301,7 +301,8 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
           onClick={() => setShowPreview(!showPreview)}
           title={showPreview ? t('preview.hide') : t('preview.show')}
           style={{ 
-            background: showPreview ? theme.colors.primary : 'transparent',
+            background: showPreview ? 'var(--fill-primary)' : 'transparent',
+            color: showPreview ? 'var(--color-on-primary)' : theme.colors.text,
             borderColor: theme.colors.border
           }}
         >
@@ -398,8 +399,8 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     padding: '8px 14px',
                     borderRadius: '6px',
                     border: 'none',
-                    background: !isGifMode ? theme.colors.primary : 'transparent',
-                    color: !isGifMode ? '#fff' : theme.colors.textSecondary,
+                    background: !isGifMode ? 'var(--fill-primary)' : 'transparent',
+                    color: !isGifMode ? 'var(--color-on-primary)' : theme.colors.textSecondary,
                     fontWeight: 600,
                     cursor: 'pointer',
                     display: 'flex',
@@ -420,8 +421,8 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     padding: '8px 14px',
                     borderRadius: '6px',
                     border: 'none',
-                    background: isGifMode ? (theme.colors.warning || theme.colors.primary) : 'transparent',
-                    color: isGifMode ? '#fff' : theme.colors.textSecondary,
+                    background: isGifMode ? 'var(--fill-warning)' : 'transparent',
+                    color: isGifMode ? 'var(--color-on-warning)' : theme.colors.textSecondary,
                     fontWeight: 600,
                     cursor: 'pointer',
                     display: 'flex',
@@ -524,7 +525,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                       {t('videoSettings.contentProfile')}
                     </label>
                     {settings.contentType === 'custom' && !isEmp && (
-                      <span style={{ fontSize: '11.5px', color: '#a3e635', fontWeight: 500 }}>
+                      <span style={{ fontSize: '11.5px', color: theme.colors.success, fontWeight: 500 }}>
                         ✓ Настройки изменены вручную
                       </span>
                     )}
@@ -533,7 +534,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     <button
                       type="button"
                       className={`segmented-btn ${settings.contentType === 'standard' ? 'active' : ''}`}
-                      style={{ background: settings.contentType === 'standard' ? theme.colors.primary : 'rgba(255,255,255,0.05)' }}
+                      style={{ background: settings.contentType === 'standard' ? 'var(--fill-primary)' : 'rgba(255,255,255,0.05)' }}
                       onClick={() => handleContentTypeSelect('standard')}
                       title={isEmp ? '' : 'Универсальные сбалансированные настройки'}
                     >
@@ -543,7 +544,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     <button
                       type="button"
                       className={`segmented-btn ${settings.contentType === 'gaming' ? 'active' : ''}`}
-                      style={{ background: settings.contentType === 'gaming' ? theme.colors.primary : 'rgba(255,255,255,0.05)' }}
+                      style={{ background: settings.contentType === 'gaming' ? 'var(--fill-primary)' : 'rgba(255,255,255,0.05)' }}
                       onClick={() => handleContentTypeSelect('gaming')}
                       title={isEmp ? '' : 'Оптимизировано для динамичных клипов (Fortnite, Valorant) с быстрыми фликами и травой'}
                     >
@@ -553,7 +554,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     <button
                       type="button"
                       className={`segmented-btn ${settings.contentType === 'presentation' ? 'active' : ''}`}
-                      style={{ background: settings.contentType === 'presentation' ? theme.colors.primary : 'rgba(255,255,255,0.05)' }}
+                      style={{ background: settings.contentType === 'presentation' ? 'var(--fill-primary)' : 'rgba(255,255,255,0.05)' }}
                       onClick={() => handleContentTypeSelect('presentation')}
                       title={isEmp ? '' : 'Оптимизировано для вебинаров и статичных презентаций (минимальный вес на статике)'}
                     >
@@ -563,7 +564,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     <button
                       type="button"
                       className={`segmented-btn ${settings.contentType === 'cinema' ? 'active' : ''}`}
-                      style={{ background: settings.contentType === 'cinema' ? theme.colors.primary : 'rgba(255,255,255,0.05)' }}
+                      style={{ background: settings.contentType === 'cinema' ? 'var(--fill-primary)' : 'rgba(255,255,255,0.05)' }}
                       onClick={() => handleContentTypeSelect('cinema')}
                       title={isEmp ? '' : 'Высокое кинематографичное качество для фильмов и сериалов'}
                     >
@@ -594,7 +595,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     <button
                       type="button"
                       className={`segmented-btn ${rateControlMode === 'crf' ? 'active' : ''}`}
-                      style={{ background: rateControlMode === 'crf' ? theme.colors.primary : 'transparent' }}
+                      style={{ background: rateControlMode === 'crf' ? 'var(--fill-primary)' : 'transparent' }}
                       onClick={() => setSettings(prev => ({ ...prev, rateControlMode: 'crf', contentType: 'custom' }))}
                     >
                       <span>{t('videoSettings.rcCrf')}</span>
@@ -602,7 +603,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     <button
                       type="button"
                       className={`segmented-btn ${rateControlMode === 'constrained_crf' ? 'active' : ''}`}
-                      style={{ background: rateControlMode === 'constrained_crf' ? theme.colors.primary : 'transparent' }}
+                      style={{ background: rateControlMode === 'constrained_crf' ? 'var(--fill-primary)' : 'transparent' }}
                       onClick={() => setSettings(prev => ({ ...prev, rateControlMode: 'constrained_crf', contentType: 'custom' }))}
                     >
                       <span>{t('videoSettings.rcConstrainedCrf')}</span>
@@ -610,7 +611,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     <button
                       type="button"
                       className={`segmented-btn ${rateControlMode === 'vbr' ? 'active' : ''}`}
-                      style={{ background: rateControlMode === 'vbr' ? theme.colors.primary : 'transparent' }}
+                      style={{ background: rateControlMode === 'vbr' ? 'var(--fill-primary)' : 'transparent' }}
                       onClick={() => setSettings(prev => ({ ...prev, rateControlMode: 'vbr', contentType: 'custom' }))}
                     >
                       <span>{t('videoSettings.rcVbr')}</span>
@@ -618,7 +619,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                     <button
                       type="button"
                       className={`segmented-btn ${rateControlMode === 'cbr' ? 'active' : ''}`}
-                      style={{ background: rateControlMode === 'cbr' ? theme.colors.primary : 'transparent' }}
+                      style={{ background: rateControlMode === 'cbr' ? 'var(--fill-primary)' : 'transparent' }}
                       onClick={() => setSettings(prev => ({ ...prev, rateControlMode: 'cbr', contentType: 'custom' }))}
                     >
                       <span>{t('videoSettings.rcCbr')}</span>
@@ -810,8 +811,8 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
                         if (!showAdvanced) setShowAdvanced(true);
                       }}
                       style={{
-                        color: showAdvancedHelp ? '#fff' : theme.colors.primary,
-                        background: showAdvancedHelp ? theme.colors.primary : 'rgba(var(--theme-bg-rgb), 0.25)',
+                        color: showAdvancedHelp ? 'var(--color-on-primary)' : theme.colors.primary,
+                        background: showAdvancedHelp ? 'var(--fill-primary)' : 'rgba(var(--theme-bg-rgb), 0.25)',
                         border: '1px solid rgba(255, 255, 255, 0.12)',
                         borderRadius: '8px',
                         width: '38px',
@@ -1140,7 +1141,7 @@ const VideoSettings: React.FC<VideoSettingsProps> = ({
       </div>
 
       <div className="settings-footer" style={{ borderColor: theme.colors.border }}>
-        <button onClick={onBack} style={{ background: theme.colors.secondary, color: '#fff' }}>
+        <button onClick={onBack} style={{ background: 'var(--fill-secondary)', color: 'var(--color-on-secondary)' }}>
           {t('buttons.close')}
         </button>
       </div>
